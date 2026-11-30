@@ -1,0 +1,105 @@
+name: Test d'installation (macOS et Linux)
+
+# Simule une installation neuve sans Zotero : réglages fictifs, un article en accès libre,
+# toute la chaîne de traitement, les clés, la sauvegarde et le serveur local de la bibliothèque.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  installation:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dépendances (comme reparer_installation.sh, sans keyring d'abord)
+        run: python3 -m pip install -r requirements.txt
+
+      - name: Réglages fictifs (comme à la fin de l'entretien d'installation)
+        run: |
+          python3 - <<'EOF'
+          import json, datetime
+          c = json.load(open("config.exemple.json", encoding="utf-8"))
+          c.pop("_lisez_moi")
+          c.update({"titre_bibliotheque": "Test sommeil et sport", "date_installation": datetime.date.today().isoformat(),
+                    "themes": ["Sommeil", "Activité physique", "Méthodologie"], "auteurs_suivis": {}, "articles_fondateurs": {},
+                    "mots_cles_veille": ["\"sleep quality\" adolescents"], "mots_cles_fr": [], "mots_cles_essais": [],
+                    "sauvegarde_dossier": "/tmp/sauvegarde-test"})
+          json.dump(c, open("config.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+          for f, v in [("pdf_index", {}), ("classement", {}), ("classement_refs", {}), ("suivi_fiches", {}), ("veille_registre", {}),
+                       ("synthese_preuves", []), ("catalogue_echelles", []), ("hypotheses_preuves", []), ("echelles_articles", [])]:
+              json.dump(v, open(f"data/{f}.json", "w", encoding="utf-8"))
+          EOF
+          mkdir -p /tmp/sauvegarde-test
+
+      - name: Un article en accès libre (PLoS ONE)
+        run: |
+          curl -sSL -A "Mozilla/5.0" -o articles/_nouveaux/test.pdf \
+            "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0145611&type=printable"
+          head -c 5 articles/_nouveaux/test.pdf | grep -q "%PDF"
+
+      - name: Mise à jour complète (mettre_a_jour.sh)
+        run: sh ./mettre_a_jour.sh
+
+      - name: La page de la bibliothèque existe et porte le bon titre
+        run: grep -q "Test sommeil et sport" "Recherche dans ma bibliothèque.html"
+
+      - name: Clés sans trousseau (fichier protégé)
+        run: |
+          python3 - <<'EOF'
+          import os, pathlib, stat, sys
+          sys.path.insert(0, "scripts")
+          import cles
+          cles.ecrire("openalex_api_key", "cle-de-test")
+          assert cles.lire("openalex_api_key") == "cle-de-test"
+          f = pathlib.Path.home() / ".config" / "bibliotheque-de-recherche" / "cles.json"
+          assert stat.S_IMODE(os.stat(f).st_mode) == 0o600, oct(os.stat(f).st_mode)
+          print("clés : fichier protégé OK")
+          EOF
+
+      - name: Clés avec le trousseau du système (keyring)
+        continue-on-error: true
+        run: |
+          python3 -m pip install keyring
+          python3 -c "import sys; sys.path.insert(0,'scripts'); import cles; cles.ecrire('zotero_api_key','x'); assert cles.lire('zotero_api_key')=='x'; print('trousseau OK')"
+
+      - name: Outils sans Zotero
+        run: |
+          python3 scripts/sync_lectures.py
+          python3 scripts/veille_registre.py etat
+          python3 scripts/zotero_api.py | grep -q "pas relié"
+          python3 scripts/liste_a_telecharger.py
+          python3 scripts/controle_apa.py
+
+      - name: Sauvegarde (rsync) et protection contre la sauvegarde dans le dossier
+        run: |
+          python3 scripts/sauvegarde.py
+          ls "/tmp/sauvegarde-test/Sauvegarde bibliotheque/Historique/" | grep -q "bibliotheque_.*zip"
+          python3 - <<'EOF'
+          import json
+          c = json.load(open("config.json", encoding="utf-8")); c["sauvegarde_dossier"] = "data"
+          json.dump(c, open("config.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+          EOF
+          ! python3 scripts/sauvegarde.py
+
+      - name: Serveur local de la bibliothèque (ouvrir_bibliotheque.sh)
+        run: |
+          sh ./ouvrir_bibliotheque.sh
+          sleep 4
+          curl -sf -o /dev/null "http://127.0.0.1:8777/Recherche%20dans%20ma%20biblioth%C3%A8que.html"
+          curl -sf -o /dev/null http://127.0.0.1:8777/api/veille
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: http://127.0.0.1:8777' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8777/api/lectures)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: autre.site:8777' http://127.0.0.1:8777/api/veille)" = "403"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8777/config.json)" = "404"
+          echo "serveur OK"
