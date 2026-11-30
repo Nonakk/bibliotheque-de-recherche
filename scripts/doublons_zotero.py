@@ -25,7 +25,8 @@ def norm(s):
 champ = lambda nom: f"""(SELECT v.value FROM itemData d JOIN fields f USING(fieldID) JOIN itemDataValues v USING(valueID)
                          WHERE d.itemID=i.itemID AND f.fieldName='{nom}')"""
 if not ZOTERO_ACTIF:
-    sys.exit("Zotero n'est pas relié à cette bibliothèque : pas de doublons Zotero à chercher.")
+    print("Zotero n'est pas relié à cette bibliothèque : pas de doublons Zotero à chercher.")
+    sys.exit(0)
 lignes = _requete_zotero(f"""
 SELECT i.itemID, i.key, i.dateAdded, t.typeName, {champ('title')}, {champ('DOI')}, {champ('date')},
        (SELECT c.lastName FROM itemCreators ic JOIN creators c USING(creatorID) WHERE ic.itemID=i.itemID ORDER BY ic.orderIndex LIMIT 1),

@@ -24,7 +24,8 @@ APPLIQUER = "--appliquer" in sys.argv
 SEUL = sys.argv[sys.argv.index("--doi") + 1].lower() if "--doi" in sys.argv else None
 from commun import ZOTERO_ACTIF
 if not ZOTERO_ACTIF:
-    sys.exit("Zotero n'est pas relié à cette bibliothèque (config.json « zotero_actif »). Rien à faire.")
+    print("Zotero n'est pas relié à cette bibliothèque (config.json « zotero_actif »). Rien à faire.")
+    sys.exit(0)
 CLE = CONFIG.get("zotero_api_key", "")
 if not CLE or "COLLE" in CLE:
     sys.exit("Cle Zotero absente : lancez « py scripts/cles.py enregistrer zotero_api_key » (c'est vous qui la collez).")

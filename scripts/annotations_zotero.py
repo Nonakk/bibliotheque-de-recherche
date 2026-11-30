@@ -1,3 +1,4 @@
+import sys
 """Importe les annotations du chercheur (surlignages, soulignements, commentaires faits dans le lecteur PDF
 de Zotero) dans les fiches de lecture : section « ## Mes notes (annotations Zotero) » en fin de fiche,
 réécrite à chaque passage. Lecture seule de Zotero (sur une copie de la base).
@@ -11,7 +12,8 @@ import re
 from commun import DATA, SORTIES, ZOTERO_ACTIF, _requete_zotero, nettoyer_doi
 
 if not ZOTERO_ACTIF:
-    raise SystemExit("Zotero n'est pas relié : vos notes se prennent dans la bibliothèque (« Mes 3 lignes »).")
+    print("Zotero n'est pas relié : vos notes se prennent dans la bibliothèque (« Mes 3 lignes »).")
+    sys.exit(0)
 
 COULEURS = {"#ffd400": "jaune", "#ff6666": "rouge", "#5fb236": "vert", "#2ea8e5": "bleu", "#a28ae5": "violet",
             "#e56eee": "magenta", "#f19837": "orange", "#aaaaaa": "gris"}

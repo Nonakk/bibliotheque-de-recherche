@@ -6,7 +6,8 @@ import sys
 from commun import CONFIG, ZOTERO_ACTIF, _requete_zotero
 
 if not ZOTERO_ACTIF:
-    sys.exit("Zotero n'est pas relié à cette bibliothèque.")
+    print("Zotero n'est pas relié à cette bibliothèque.")
+    sys.exit(0)
 
 nom = CONFIG.get("zotero_collection", "").replace("'", "''")
 items = _requete_zotero(f"""SELECT ci.itemID FROM collectionItems ci JOIN collections c USING(collectionID)

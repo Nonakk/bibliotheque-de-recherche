@@ -23,8 +23,9 @@ from commun import lire_json  # noqa: E402
 from commun import ZOTERO_ACTIF  # noqa: E402
 
 if not ZOTERO_ACTIF:
-    sys.exit("Zotero n'est pas relié à cette bibliothèque : utilisez plutôt les fichiers .ris de sorties/ "
+    print("Zotero n'est pas relié à cette bibliothèque : utilisez plutôt les fichiers .ris de sorties/ "
              "(importables dans n'importe quel logiciel de références).")
+    sys.exit(0)
 
 ZOTERO = "http://127.0.0.1:23119/connector"
 quoi = next((a for a in sys.argv[1:] if not a.startswith("--")), "corpus")
