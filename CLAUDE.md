@@ -125,7 +125,7 @@ simplement, une question à la fois. Il n'a pas besoin de savoir coder : fais le
 - `py scripts/doublons_zotero.py` (Zotero) : doublons, en lecture seule.
 
 ## La bibliothèque (page locale)
-- Lancement : `Ouvrir ma bibliothèque.bat` (Windows) ou `./ouvrir_bibliotheque.sh` (macOS/Linux) démarre
+- Lancement : `Ouvrir ma bibliothèque.bat` (Windows) ou `Ouvrir ma bibliothèque (Mac).command` / `sh ./ouvrir_bibliotheque.sh` (macOS/Linux) démarre
   `scripts/serveur_bibliotheque.py`. Le serveur écoute sur 127.0.0.1:8777 et ne sert que la page, les fichiers de
   `scripts/vendor/`, les PDF de `articles/` et le classeur. Il contrôle les en-têtes Origin et Host, et s'arrête
   après 3 h sans utilisation.

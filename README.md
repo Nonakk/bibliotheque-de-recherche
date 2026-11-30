@@ -53,7 +53,7 @@ Le détail de la procédure suivie par Claude est dans [INSTALLATION.md](INSTALL
 | « vérifie mes citations dans … » | compare chaque phrase citée au passage exact de la source |
 | « quelles études parlent de … ? » | répond avec les passages exacts, les pages et les références |
 
-Double-cliquez sur **Ouvrir ma bibliothèque** (Windows) ou lancez `./ouvrir_bibliotheque.sh` (macOS, Linux) pour
+Double-cliquez sur **Ouvrir ma bibliothèque** (Windows) **Ouvrir ma bibliothèque (Mac)** (Mac ; au premier lancement : clic droit › Ouvrir) ou lancez `sh ./ouvrir_bibliotheque.sh` (Linux) pour
 ouvrir la page.
 
 ## Confidentialité

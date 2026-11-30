@@ -194,7 +194,7 @@ défaut, ce sont les repères de Cohen (1988).
    - `py scripts/construire_references.py` ;
    - `py scripts/construire_recherche.py`.
 8. Ouvre la bibliothèque : double-clic sur `Ouvrir ma bibliothèque.bat` (Windows) ou
-   `./ouvrir_bibliotheque.sh` (macOS/Linux). Vérifie avec la personne que la page s'ouvre et qu'une recherche
+   « Ouvrir ma bibliothèque (Mac).command » (Mac : double-clic ; au premier lancement, clic droit puis « Ouvrir » si macOS le demande) ou `sh ./ouvrir_bibliotheque.sh` (Linux). Vérifie avec la personne que la page s'ouvre et qu'une recherche
    fonctionne.
 
 ## Étape 9 — Prise en main (5 minutes)

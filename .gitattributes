@@ -6,3 +6,4 @@
 *.html text eol=lf
 *.js text eol=lf
 *.yml text eol=lf
+*.command text eol=lf
