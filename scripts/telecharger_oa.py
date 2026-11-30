@@ -9,10 +9,11 @@ import json
 import re
 
 from commun import DATA, RACINE, SESSION, oa_par_dois
+from commun import lire_json  # noqa: E402
 
 DOSSIER = RACINE / "articles" / "_nouveaux"
 DOSSIER.mkdir(exist_ok=True)
-cl = json.loads((DATA / "classement_refs.json").read_text(encoding="utf-8"))
+cl = lire_json("classement_refs.json")
 f_etat = DATA / "telechargements.json"
 etat = json.loads(f_etat.read_text(encoding="utf-8")) if f_etat.exists() else {}
 

@@ -18,6 +18,7 @@ import re
 import sys
 
 from commun import DATA, RACINE, SORTIES, nettoyer_doi
+from commun import lire_json  # noqa: E402
 
 FICHES = SORTIES / "fiches"
 TEXTES = [DATA / "textes", DATA / "textes_refs"]
@@ -31,7 +32,7 @@ for dossier in TEXTES:
         for m in re.finditer(r"10\.\d{4,9}/[^\s\"<>,;]+", tete):
             textes.setdefault(nettoyer_doi(m.group(0)), t)
         textes.setdefault("fichier:" + t.stem.lower(), t)
-corpus = json.loads((DATA / "corpus.json").read_text(encoding="utf-8"))
+corpus = lire_json("corpus.json")
 for w in corpus.values():  # articles du corpus : texte nommé d'après le fichier PDF
     t = DATA / "textes" / (w["fichier"] + ".txt")
     if t.exists():
@@ -61,7 +62,7 @@ def formes(n):
 
 # fiche -> texte, d'après le suivi (prépublications dont le DOI diffère, DOI absent de la 1re page…)
 par_fiche = {}
-suivi = json.loads((DATA / "suivi_fiches.json").read_text(encoding="utf-8"))
+suivi = lire_json("suivi_fiches.json")
 for d, v in suivi.items():
     if v.get("fiche") and v.get("fichier_pdf"):
         stem = pathlib.Path(v["fichier_pdf"]).stem

@@ -15,6 +15,7 @@ import sys
 from collections import Counter
 
 from commun import DATA, SORTIES, auteurs_courts, dois_zotero, titres_zotero_existants, get_json, nettoyer_doi, oa_id, oa_par_dois, oa_par_ids, revue
+from commun import lire_json  # noqa: E402
 
 DEST = DATA / "references_bibliotheque.json"
 CHAMPS = "id,doi,title,publication_year,authorships,primary_location,cited_by_count,referenced_works,type"
@@ -32,7 +33,7 @@ def meta(w):
 
 
 # --- 1. Les articles de la bibliothèque --------------------------------------------------------
-index_pdf = json.loads((DATA / "pdf_index.json").read_text(encoding="utf-8"))
+index_pdf = lire_json("pdf_index.json")
 biblio = {nettoyer_doi(d) for d in index_pdf if d.startswith("10.")}
 for f in (SORTIES / "fiches").glob("*.md"):
     m = re.search(r"https://doi\.org/(10\.\S+?)(?:[\s)*]|$)", f.read_text(encoding="utf-8"))

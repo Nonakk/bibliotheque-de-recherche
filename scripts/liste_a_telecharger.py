@@ -14,10 +14,11 @@ import sys
 import urllib.parse
 
 from commun import DATA, RACINE, SORTIES, oa_par_dois
+from commun import lire_json  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
-suivi = json.loads((DATA / "suivi_fiches.json").read_text(encoding="utf-8"))
-classes = json.loads((DATA / "classement_refs.json").read_text(encoding="utf-8"))
+suivi = lire_json("suivi_fiches.json")
+classes = lire_json("classement_refs.json")
 ETATS = {"payant": "payant", "echec": "téléchargement échoué", "incomplet": "PDF incomplet"}
 
 items = []
@@ -61,7 +62,7 @@ md = ["# Textes à récupérer avec ton accès université", "",
       ]
 # En tête : les articles de la veille que le chercheur a choisi d'ajouter à sa bibliothèque et dont le PDF n'est pas libre
 try:
-    reg = json.loads((DATA / "veille_registre.json").read_text(encoding="utf-8"))
+    reg = lire_json("veille_registre.json")
 except Exception:
     reg = {}
 veille = [e for e in reg.values() if e.get("statut") == "a_integrer" and not str(e.get("pdf", "")).startswith("articles/")]

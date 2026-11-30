@@ -10,11 +10,12 @@ import re
 import requests
 
 from commun import DATA, SORTIES, nettoyer_doi
+from commun import lire_json  # noqa: E402
 
 dois = set()
-for w in json.loads((DATA / "corpus.json").read_text(encoding="utf-8")).values():
+for w in lire_json("corpus.json").values():
     dois.add(nettoyer_doi(w.get("doi") or ""))
-dois |= set(json.loads((DATA / "classement_refs.json").read_text(encoding="utf-8")))
+dois |= set(lire_json("classement_refs.json"))
 idx = DATA / "pdf_index.json"
 if idx.exists():
     dois |= {d for d in json.loads(idx.read_text(encoding="utf-8")) if d.startswith("10.")}

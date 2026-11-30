@@ -17,6 +17,7 @@ import sys
 import unicodedata
 
 from commun import DATA, SESSION, SORTIES, _requete_zotero
+from commun import lire_json  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 if len(sys.argv) < 2:
@@ -65,7 +66,7 @@ zot = _requete_zotero("""SELECT i.itemID,
     (SELECT v.value FROM itemData d JOIN fields f USING(fieldID) JOIN itemDataValues v USING(valueID) WHERE d.itemID=i.itemID AND f.fieldName='title')
     FROM items i WHERE i.itemID NOT IN (SELECT itemID FROM deletedItems)""")
 try:
-    refs = json.loads((DATA / "references_vues.json").read_text(encoding="utf-8"))["refs"]
+    refs = lire_json("references_vues.json")["refs"]
 except Exception:
     refs = {}
 

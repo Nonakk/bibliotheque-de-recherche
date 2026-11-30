@@ -39,6 +39,7 @@ import requests
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from commun import CONFIG, DATA, RACINE, SESSION, SORTIES, _requete_zotero, auteurs_courts, nettoyer_doi, oa_par_dois, revue  # noqa: E402
+from commun import lire_json  # noqa: E402
 
 REG = DATA / "veille_registre.json"
 VERROU = threading.Lock()
@@ -68,7 +69,7 @@ def dans_bibliotheque():
     """DOI des articles de la bibliothèque (PDF rangé ou fiche)."""
     dois = set()
     try:
-        dois |= {k for k in json.loads((DATA / "pdf_index.json").read_text(encoding="utf-8")) if k.startswith("10.")}
+        dois |= {k for k in lire_json("pdf_index.json") if k.startswith("10.")}
     except Exception:
         pass
     for f in (SORTIES / "fiches").glob("*.md"):

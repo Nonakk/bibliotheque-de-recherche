@@ -19,6 +19,7 @@ import requests
 
 from commun import (CONFIG, DATA, SORTIES, dois_zotero, marqueurs, nettoyer_doi, oa_par_dois, revue,
                     titres_zotero_existants)
+from commun import lire_json  # noqa: E402
 from commun import ZOTERO_ACTIF  # noqa: E402
 
 if not ZOTERO_ACTIF:
@@ -86,8 +87,8 @@ def article(titre, auteurs, annee, revue, doi, tags, note=None, resume=None, typ
 # --- Construire la liste ------------------------------------------------------------------
 items = []
 if quoi == "corpus":
-    corpus = json.loads((DATA / "corpus.json").read_text(encoding="utf-8"))
-    classement = json.loads((DATA / "classement.json").read_text(encoding="utf-8"))
+    corpus = lire_json("corpus.json")
+    classement = lire_json("classement.json")
     fiches = [f.read_text(encoding="utf-8") for f in (SORTIES / "fiches").glob("*.md")]
     for w in corpus.values():
         doi = nettoyer_doi(w.get("doi") or "")
@@ -119,7 +120,7 @@ elif quoi == "priorite":
                              None if c.get("doi_faux") else doi, tags, note, resume, type_doc))
 elif quoi == "classes":
     # toutes les références classées dans data/classement_refs.json (socle, élargissement…)
-    cl_refs = json.loads((DATA / "classement_refs.json").read_text(encoding="utf-8"))
+    cl_refs = lire_json("classement_refs.json")
     dois = [d for d in cl_refs if d.startswith("10.") and not cl_refs[d].get("doi_faux")]
     complets = oa_par_dois(dois, "doi,title,authorships,publication_year,primary_location,type,abstract_inverted_index")
     fiches_md = {f.read_text(encoding="utf-8"): f for f in (SORTIES / "fiches").glob("*.md")}

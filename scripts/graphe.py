@@ -5,8 +5,9 @@ Taille d'un point gris = nombre d'articles du corpus qui le citent. Cliquer un p
 import json
 
 from commun import CONFIG, DATA, SORTIES
+from commun import lire_json  # noqa: E402
 
-g = json.loads((DATA / "graphe.json").read_text(encoding="utf-8"))
+g = lire_json("graphe.json")
 _PALETTE = ["#2E75B6", "#C55A11", "#548235", "#7030A0", "#BF8F00", "#0F7B83", "#A23B72", "#5B5B5B", "#3F6FD8", "#B5651D"]
 COULEURS = {t: _PALETTE[i % len(_PALETTE)] for i, t in enumerate(CONFIG.get("themes", []))}
 noeuds = []

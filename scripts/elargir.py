@@ -13,9 +13,10 @@ from openpyxl.styles import Font, PatternFill
 
 from commun import (DATA, SORTIES, auteurs_courts, dois_zotero, oa_id, oa_par_dois, oa_par_ids, revue,
                     titres_zotero_existants)
+from commun import lire_json  # noqa: E402
 
-corpus = json.loads((DATA / "corpus.json").read_text(encoding="utf-8"))
-classees = json.loads((DATA / "classement_refs.json").read_text(encoding="utf-8"))
+corpus = lire_json("corpus.json")
+classees = lire_json("classement_refs.json")
 
 # Sources = corpus (poids 2) + references classees (poids 1, ou 2 si 4-5 etoiles)
 graines = {cid: (2, w["fichier"]) for cid, w in corpus.items()}

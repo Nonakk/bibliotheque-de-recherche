@@ -15,11 +15,12 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from commun import CONFIG, DATA, RACINE, SORTIES
+from commun import lire_json  # noqa: E402
 
 DEST = RACINE / "Tableaux de synthèse" / "Synthese_preuves_et_echelles.xlsx"
 DEST.parent.mkdir(exist_ok=True)
-preuves = json.loads((DATA / "synthese_preuves.json").read_text(encoding="utf-8"))
-echelles = json.loads((DATA / "catalogue_echelles.json").read_text(encoding="utf-8"))
+preuves = lire_json("synthese_preuves.json", [])
+echelles = lire_json("catalogue_echelles.json", [])
 f_hyp = DATA / "hypotheses_preuves.json"
 hypotheses = json.loads(f_hyp.read_text(encoding="utf-8")) if f_hyp.exists() else []
 BLEU = PatternFill("solid", fgColor="1F4E79")

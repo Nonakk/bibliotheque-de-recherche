@@ -18,6 +18,7 @@ import time
 import requests
 
 from commun import CONFIG, DATA, RACINE, SORTIES, marqueurs, nettoyer_doi
+from commun import lire_json  # noqa: E402
 
 APPLIQUER = "--appliquer" in sys.argv
 SEUL = sys.argv[sys.argv.index("--doi") + 1].lower() if "--doi" in sys.argv else None
@@ -91,10 +92,10 @@ for f in (SORTIES / "fiches").glob("*.md"):
     m = re.search(r"https://doi\.org/(10\.\S+?)(?:[\s)*]|$)", t)
     if m:
         fiches[nettoyer_doi(m.group(1))] = t
-classement = json.loads((DATA / "classement.json").read_text(encoding="utf-8"))
-corpus = json.loads((DATA / "corpus.json").read_text(encoding="utf-8"))
+classement = lire_json("classement.json")
+corpus = lire_json("corpus.json")
 cl_doi = {nettoyer_doi(w.get("doi") or ""): classement.get(w["fichier"], {}) for w in corpus.values()}
-cl_doi.update(json.loads((DATA / "classement_refs.json").read_text(encoding="utf-8")))
+cl_doi.update(lire_json("classement_refs.json"))
 pdfs = {}
 for dossier in (RACINE / "articles_references", RACINE / "articles"):
     for p in dossier.glob("*.pdf"):
@@ -102,7 +103,7 @@ for dossier in (RACINE / "articles_references", RACINE / "articles"):
 corpus_pdf = {nettoyer_doi(w.get("doi") or ""): RACINE / "articles" / "" for w in corpus.values()}
 
 
-INDEX_PDF = json.loads((DATA / "pdf_index.json").read_text(encoding="utf-8")) if (DATA / "pdf_index.json").exists() else {}
+INDEX_PDF = lire_json("pdf_index.json") if (DATA / "pdf_index.json").exists() else {}
 
 
 def pdf_de(doi):

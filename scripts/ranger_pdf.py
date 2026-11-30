@@ -19,6 +19,7 @@ import unicodedata
 import pymupdf
 
 from commun import CONFIG, DATA, DOI_RE, RACINE, THEMES, _requete_zotero, get_json, nettoyer_doi, OPENALEX
+from commun import lire_json  # noqa: E402
 
 APPLIQUER = "--appliquer" in sys.argv
 ART = RACINE / "articles"
@@ -42,9 +43,9 @@ def propre(s, n):
 
 
 # --- Classements connus --------------------------------------------------------------------
-corpus = json.loads((DATA / "corpus.json").read_text(encoding="utf-8"))
-classement = json.loads((DATA / "classement.json").read_text(encoding="utf-8"))
-cl_refs = json.loads((DATA / "classement_refs.json").read_text(encoding="utf-8"))
+corpus = lire_json("corpus.json")
+classement = lire_json("classement.json")
+cl_refs = lire_json("classement_refs.json")
 theme_doi, etoiles = {}, {}
 for w in corpus.values():
     d = nettoyer_doi(w.get("doi") or "")

@@ -16,6 +16,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
 from commun import (CONFIG, DATA, OPENALEX, SORTIES, auteurs_courts, dois_zotero, get_json, oa_id, revue)
+from commun import lire_json  # noqa: E402
 import sources_complementaires
 
 jours = int(sys.argv[1]) if len(sys.argv) > 1 else CONFIG.get("veille_depuis_jours", 30)
@@ -24,7 +25,7 @@ CHAMPS = ("id,doi,title,publication_year,publication_date,authorships,primary_lo
           "cited_by_count,abstract_inverted_index,primary_topic,type,open_access")
 f_vus = DATA / "veille_vus.json"
 vus = set(json.loads(f_vus.read_text(encoding="utf-8"))) if f_vus.exists() else set()
-corpus = json.loads((DATA / "corpus.json").read_text(encoding="utf-8")) if (DATA / "corpus.json").exists() else {}
+corpus = lire_json("corpus.json") if (DATA / "corpus.json").exists() else {}
 en_zotero = dois_zotero()
 trouves = {}
 

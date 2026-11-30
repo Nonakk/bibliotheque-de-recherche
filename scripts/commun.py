@@ -26,6 +26,14 @@ try:  # clés secrètes : coffre du système (scripts/cles.py), jamais dans conf
 except Exception:
     pass
 
+def lire_json(nom, defaut=None):
+    """Lit data/<nom> ; un fichier absent (installation neuve) ou abîmé vaut « vide » au lieu de tout arrêter."""
+    try:
+        return json.loads((DATA / nom).read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {} if defaut is None else defaut
+
+
 OPENALEX = "https://api.openalex.org"
 SESSION = requests.Session()
 SESSION.headers["User-Agent"] = "bibliotheque-de-recherche/1.0"

@@ -12,9 +12,10 @@ import urllib.parse
 import pymupdf
 
 from commun import CONFIG, DATA, RACINE, SORTIES, _requete_zotero, nettoyer_doi
+from commun import lire_json  # noqa: E402
 
 DEST = RACINE / "Recherche dans ma bibliothèque.html"
-index_pdf = json.loads((DATA / "pdf_index.json").read_text(encoding="utf-8"))
+index_pdf = lire_json("pdf_index.json")
 
 # clés Zotero (pour ouvrir l'article dans Zotero) : DOI -> clé, titre -> clé
 cle_zotero = {}

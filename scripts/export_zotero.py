@@ -8,11 +8,12 @@ import json
 import openpyxl
 
 from commun import DATA, SORTIES, marqueurs, nettoyer_doi
+from commun import lire_json  # noqa: E402
 
 dossier = SORTIES / "zotero"
 dossier.mkdir(parents=True, exist_ok=True)
-corpus = json.loads((DATA / "corpus.json").read_text(encoding="utf-8"))
-classement = json.loads((DATA / "classement.json").read_text(encoding="utf-8"))
+corpus = lire_json("corpus.json")
+classement = lire_json("classement.json")
 fiches = {f.stem: f for f in (SORTIES / "fiches").glob("*.md")}
 
 

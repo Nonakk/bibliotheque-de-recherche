@@ -18,6 +18,7 @@ from collections import Counter, defaultdict
 import openpyxl
 
 from commun import DATA, OPENALEX, SORTIES, auteurs_courts, dois_zotero, get_json, oa_id, oa_par_ids, revue
+from commun import lire_json  # noqa: E402
 
 JOURS = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 31
 AUJ = dt.date.today()
@@ -35,9 +36,9 @@ HORS_THEME = re.compile(r"mediation, moderation|conditional process|statistical 
 DOI_DOUTEUX = ("10.1145/", "10.1109/")
 MAX_PISTE = 15  # pas plus de 15 pistes par voie : le but est de trouver l'essentiel, pas d'accumuler
 
-cache = json.loads((DATA / "references_bibliotheque.json").read_text(encoding="utf-8"))
-vues = json.loads((DATA / "references_vues.json").read_text(encoding="utf-8"))
-classement = json.loads((DATA / "classement_refs.json").read_text(encoding="utf-8"))
+cache = lire_json("references_bibliotheque.json")
+vues = lire_json("references_vues.json")
+classement = lire_json("classement_refs.json")
 f_vu = DATA / "decouverte_vue.json"
 deja_vu = json.loads(f_vu.read_text(encoding="utf-8")) if f_vu.exists() else {}
 zot = dois_zotero()
