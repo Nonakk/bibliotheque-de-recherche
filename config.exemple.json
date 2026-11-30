@@ -1,0 +1,60 @@
+{
+  "_lisez_moi": "Exemple de réglages. À l'installation, Claude pose les questions et crée config.json à partir de ce modèle. Ne jamais mettre de clé secrète ici : elles vont dans le coffre du système (scripts/cles.py).",
+
+  "titre_bibliotheque": "Ma bibliothèque de recherche",
+  "discipline": "psychologie de la santé",
+  "sujet_court": "activité physique et sommeil chez les adolescents",
+  "langue_traduction": "français",
+  "date_installation": "2027-01-15",
+
+  "themes": ["Thème 1", "Thème 2", "Thème 3", "Méthodologie"],
+  "exemples_recherche": ["mot-clé 1", "expression 2", "auteur 3"],
+  "dico_fr_en": {"sommeil": "sleep", "adolescents": "adolescents teenagers"},
+
+  "publics": [
+    {"nom": "Adolescents", "mots": ["adolescen", "teenager", "youth", "lycée"]},
+    {"nom": "Étudiants / grand public", "mots": ["étudiant", "student", "undergraduate", "mturk", "prolific"]}
+  ],
+  "mots_projet": ["sleep", "physical activity", "adolescents"],
+  "mots_projet_fr": ["sommeil", "activité physique", "adolescents"],
+
+  "mots_cles_veille": ["\"sleep quality\" adolescents", "\"physical activity\" sleep"],
+  "mots_cles_fr": ["sommeil adolescents"],
+  "mots_cles_essais": ["sleep AND adolescents"],
+  "langues": ["en", "fr"],
+  "auteurs_suivis": {"Nom Prénom": "A1234567890"},
+  "articles_fondateurs": {"Auteur (année)": "10.xxxx/yyyy"},
+  "articles_socle": {},
+  "revues_reference": ["Journal of Sleep Research"],
+  "megarevues": ["PLoS ONE", "Scientific Reports", "Frontiers in Psychology"],
+  "veille_depuis_jours": 31,
+  "veille_suivre_citations_du_corpus": true,
+  "veille_auto": {"active": false, "rythme": "mensuel", "jour_heure": "le 1er à 08:00", "decouverte": true,
+                  "litterature_grise": [], "theses_archives": true, "integration_auto": false,
+                  "note_lecture": {"active": true, "destinataire": "", "langue": "français", "longueur": "une page"},
+                  "compte_rendu": "sorties/verifications/etat_veille.md"},
+
+  "puissance": {
+    "titre": "Combien de participants ? (2 groupes comparés, mesure avant puis mesures après)",
+    "alpha": 0.05, "puissance": 0.80, "rho": 0.5, "mesures_apres": 1,
+    "perdus": [0.2, 0.33, 0.5],
+    "tailles_effet": [],
+    "correlations": [],
+    "notes": []
+  },
+
+  "dossier_pdf_perso": "",
+  "sauvegarde_dossier": "",
+
+  "zotero_actif": false,
+  "zotero_dossier": "",
+  "zotero_user_id": "",
+  "zotero_collection": "",
+  "zotero_collection_key": "",
+  "zotero_collections_themes": {},
+  "zotero_parent_veille": "",
+  "zotero_pdf_mode": "lien",
+
+  "openalex_api_key": "",
+  "zotero_api_key": ""
+}

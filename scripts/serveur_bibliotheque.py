@@ -1,0 +1,206 @@
+"""Petit serveur local pour « Recherche dans ma bibliothèque.html ».
+
+Il permet à la page d'ouvrir les PDF dans sa liseuse intégrée (et donc de les traduire d'un clic droit).
+- N'écoute que sur cet ordinateur (127.0.0.1) : personne d'autre ne peut s'y connecter.
+- Ne sert QUE la page, les bibliothèques de scripts/vendor et les PDF du dossier articles/
+  (jamais config.json, les clés ou les données).
+- Seules écritures possibles, et seulement depuis la page elle-même (les autres sites sont refusés) :
+  le suivi de lecture (« Lu », « Mes 3 lignes ») dans data/mes_lectures.json, et les décisions sur les
+  articles de la veille (« Ajouter à ma bibliothèque », « Écarter ») dans data/veille_registre.json.
+- S'il ne peut pas démarrer (port déjà pris par autre chose, erreur), il affiche un message à l'écran.
+- S'arrête tout seul après 3 heures sans utilisation.
+Lancement : double-clic sur « Ouvrir ma bibliothèque.bat » (ou py scripts/serveur_bibliotheque.py).
+"""
+import http.server
+import json
+import pathlib
+import socket
+import sys
+import threading
+import time
+import urllib.parse
+import webbrowser
+
+RACINE = pathlib.Path(__file__).resolve().parent.parent
+PAGE = "Recherche dans ma bibliothèque.html"
+PORT = 8777
+INACTIVITE_MAX = 3 * 3600
+URL = f"http://127.0.0.1:{PORT}/" + urllib.parse.quote(PAGE)
+dernier = [time.time()]
+LECTURES = RACINE / "data" / "mes_lectures.json"
+try:  # synchronisation avec le marqueur « Lu » de Zotero (scripts/sync_lectures.py)
+    sys.path.insert(0, str(pathlib.Path(__file__).parent))
+    import sync_lectures as SYNC
+    VERROU = SYNC.VERROU  # un seul verrou pour la page et la synchronisation
+except Exception:
+    SYNC = None
+    VERROU = threading.Lock()
+try:  # bibliothèque annexe de la veille (scripts/veille_registre.py)
+    import veille_registre as VEILLE
+except Exception:
+    VEILLE = None
+
+
+def autorise(chemin: pathlib.Path) -> bool:
+    try:
+        rel = chemin.resolve().relative_to(RACINE)
+    except ValueError:
+        return False
+    parties = rel.parts
+    if rel.as_posix() == PAGE:
+        return True
+    if parties[:2] == ("scripts", "vendor") and rel.suffix == ".js":
+        return True
+    if len(parties) == 2 and parties[0] == "Tableaux de synthèse" and rel.suffix.lower() == ".xlsx":
+        return True  # le classeur de synthèse (bouton « Ouvrir dans Excel » de l'onglet Tableaux)
+    return bool(parties) and parties[0] == "articles" and rel.suffix.lower() == ".pdf"
+
+
+class Gestionnaire(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k):
+        super().__init__(*a, directory=str(RACINE), **k)
+
+    # --- Suivi de lecture : seul fichier que la page peut écrire (data/mes_lectures.json) ---
+    def _origine_ok(self):
+        # Refuse toute demande venant d'un autre site (seule la page servie ici peut écrire)
+        o = self.headers.get("Origin")
+        return o in (None, f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")
+
+    def _hote_ok(self):
+        # Contre le « DNS rebinding » : seule l'adresse de cet ordinateur est acceptée
+        return self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
+
+    def _json(self, code, corps):
+        b = corps.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        if not self._hote_ok():
+            return self.send_error(403)
+        if self.path.split("?")[0] == "/api/veille":
+            dernier[0] = time.time()
+            f = RACINE / "data" / "veille_registre.json"
+            return self._json(200, f.read_text(encoding="utf-8") if f.exists() else "{}")
+        if self.path.split("?")[0] == "/api/lectures":
+            dernier[0] = time.time()
+            if SYNC:  # récupère d'abord les articles marqués « Lu » dans Zotero
+                try:
+                    SYNC.synchroniser()
+                except Exception:
+                    pass  # Zotero injoignable : on sert ce qu'on a
+            return self._json(200, LECTURES.read_text(encoding="utf-8") if LECTURES.exists() else "{}")
+        return super().do_GET()
+
+    def do_POST(self):
+        dernier[0] = time.time()
+        if self.path not in ("/api/lectures", "/api/veille") or not self._origine_ok() or not self._hote_ok():
+            return self.send_error(403)
+        if self.path == "/api/veille":
+            return self._veille()
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self.send_error(400)
+        if not 0 < n < 2_000_000:
+            return self.send_error(413)
+        try:
+            donnees = json.loads(self.rfile.read(n).decode("utf-8"))
+            assert isinstance(donnees, dict)
+        except Exception:
+            return self.send_error(400)
+        with VERROU:
+            # Fusion article par article (la plus récente l'emporte) : la page ne peut pas effacer
+            # ce que Zotero a ajouté pendant qu'elle était ouverte
+            try:
+                actuel = json.loads(LECTURES.read_text(encoding="utf-8")) if LECTURES.exists() else {}
+            except Exception:
+                actuel = {}
+            for cle, e in donnees.items():
+                if isinstance(e, dict) and (cle not in actuel or str(e.get("maj", "")) >= str(actuel[cle].get("maj", ""))):
+                    actuel[cle] = e
+            tmp = LECTURES.with_suffix(".tmp")
+            tmp.write_text(json.dumps(actuel, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.replace(LECTURES)
+        if SYNC:  # puis pose ou retire le marqueur « Lu » dans Zotero, en arrière-plan
+            threading.Thread(target=lambda: SYNC.synchroniser(), daemon=True).start()
+        return self._json(200, '{"ok": true}')
+
+    def _veille(self):
+        """Décision du chercheur sur un article de la veille : {cle, statut} (à intégrer, écarté, en veille)."""
+        if not VEILLE:
+            return self.send_error(503)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            assert 0 < n < 10_000
+            d = json.loads(self.rfile.read(n).decode("utf-8"))
+            e = VEILLE.decider(str(d["cle"]), str(d["statut"]))
+        except (KeyError, ValueError, AssertionError, json.JSONDecodeError):
+            return self.send_error(400)
+        threading.Thread(target=VEILLE.apres_decision, args=(e["cle"],), daemon=True).start()
+        return self._json(200, json.dumps(e, ensure_ascii=False))
+
+    def send_head(self):
+        dernier[0] = time.time()
+        if not self._hote_ok():
+            self.send_error(403)
+            return None
+        chemin = pathlib.Path(self.translate_path(self.path))
+        if self.path in ("/", "") or not autorise(chemin):
+            if self.path in ("/", ""):
+                self.send_response(302)
+                self.send_header("Location", URL)
+                self.end_headers()
+                return None
+            self.send_error(404, "Fichier non disponible")
+            return None
+        return super().send_head()
+
+    def end_headers(self):
+        # Jamais de copie en cache : après chaque mise à jour de la page, le navigateur prend la nouvelle version
+        self.send_header("Cache-Control", "no-store, max-age=0")
+        super().end_headers()
+
+    def list_directory(self, path):
+        self.send_error(404)
+        return None
+
+    def log_message(self, *a):
+        pass
+
+
+def deja_lance() -> bool:
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", PORT)) == 0
+
+
+def surveiller(serveur):
+    while True:
+        time.sleep(60)
+        if time.time() - dernier[0] > INACTIVITE_MAX:
+            serveur.shutdown()
+            return
+
+
+if __name__ == "__main__":
+    if deja_lance():
+        webbrowser.open(URL)
+        sys.exit(0)
+    try:
+        serveur = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Gestionnaire)
+    except OSError as e:  # lancé par pyw (sans fenêtre) : on prévient le chercheur par une boîte de message
+        msg = (f"La bibliothèque n'a pas pu démarrer (port {PORT} : {e}).\n\n"
+               "Redémarrez l'ordinateur puis réessayez. Si le problème continue, montrez ce message à Claude.")
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, msg, "Ma bibliothèque", 0x10)
+        except Exception:
+            print(msg)
+        sys.exit(1)
+    threading.Thread(target=surveiller, args=(serveur,), daemon=True).start()
+    if "--sans-navigateur" not in sys.argv:
+        threading.Timer(0.6, lambda: webbrowser.open(URL)).start()
+    serveur.serve_forever()

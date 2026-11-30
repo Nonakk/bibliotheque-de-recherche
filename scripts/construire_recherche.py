@@ -1,0 +1,140 @@
+"""Construit « Recherche dans ma bibliothèque.html » à la racine de l'agent : page autonome (hors ligne)
+qui cherche dans les fiches de lecture ET dans le texte intégral de tous les PDF rangés (page par page).
+À relancer après chaque série de nouvelles fiches ou de nouveaux PDF (fait aussi par « Mettre à jour » et par la veille mensuelle).
+Usage : py scripts/construire_recherche.py
+"""
+import html
+import json
+import pathlib
+import re
+import urllib.parse
+
+import pymupdf
+
+from commun import CONFIG, DATA, RACINE, SORTIES, _requete_zotero, nettoyer_doi
+
+DEST = RACINE / "Recherche dans ma bibliothèque.html"
+index_pdf = json.loads((DATA / "pdf_index.json").read_text(encoding="utf-8"))
+
+# clés Zotero (pour ouvrir l'article dans Zotero) : DOI -> clé, titre -> clé
+cle_zotero = {}
+for cle, doi, titre in _requete_zotero("""
+  SELECT i.key,
+   (SELECT v.value FROM itemData d JOIN fields f USING(fieldID) JOIN itemDataValues v USING(valueID) WHERE d.itemID=i.itemID AND f.fieldName='DOI'),
+   (SELECT v.value FROM itemData d JOIN fields f USING(fieldID) JOIN itemDataValues v USING(valueID) WHERE d.itemID=i.itemID AND f.fieldName='title')
+  FROM items i WHERE i.itemID NOT IN (SELECT itemID FROM deletedItems) AND i.itemID NOT IN (SELECT itemID FROM itemAttachments)
+  AND i.itemID NOT IN (SELECT itemID FROM itemNotes)"""):
+    if doi:
+        cle_zotero.setdefault(nettoyer_doi(doi), cle)
+    if titre:
+        cle_zotero.setdefault("t:" + re.sub(r"[^a-z0-9]", "", titre.lower())[:40], cle)
+
+
+def url_fichier(rel):
+    # chemin relatif : la liseuse intégrée l'ouvre via le petit serveur local (« Ouvrir ma bibliothèque »)
+    return urllib.parse.quote(str(rel).replace("\\", "/"), safe="/")
+
+
+# --- Fiches ----------------------------------------------------------------------------------
+fiches = []
+for f in sorted((SORTIES / "fiches").glob("*.md")):
+    t = f.read_text(encoding="utf-8")
+    m = re.search(r"https://doi\.org/(10\.\S+?)(?:[\s)*]|$)", t)
+    doi = nettoyer_doi(m.group(1)) if m else ""
+    champ = lambda n: (re.search(r"\*\*" + n + r"[^*]*\*\* ?: ?(.+)", t) or [None, ""])[1].strip()
+    res = re.search(r"## Résumé\s*\n(.*?)(?=\n## )", t, re.S)
+    titre = t.split("\n")[0].lstrip("# ").strip()
+    e = index_pdf.get(doi, {})
+    fiches.append({"id": "f:" + f.stem, "kind": "fiche", "titre": titre, "apa": champ("Référence APA"),
+                   "theme": e.get("theme") or champ("Thématique").split("→")[0].strip(),
+                   "etoiles": champ("Pertinence").count("★"), "design": champ("Type d"),
+                   "population": champ("Population"), "resume": (res.group(1).strip() if res else ""),
+                   "texte": t, "doi": doi, "pdf": url_fichier(e["chemin"]) if e.get("chemin") else "",
+                   "zotero": cle_zotero.get(doi, ""), "annee": str(e.get("annee") or "")})
+fiche_par_doi = {x["doi"]: x["id"] for x in fiches if x["doi"]}
+
+# --- Passages des PDF (page par page) -------------------------------------------------------
+passages, articles = [], []
+for doi, e in index_pdf.items():
+    p = RACINE / e["chemin"]
+    if not p.exists():
+        continue
+    aid = len(articles)
+    articles.append({"titre": e.get("titre") or p.stem, "auteur": e.get("auteur") or "", "annee": str(e.get("annee") or ""),
+                     "theme": e.get("theme") or "", "fondateur": e.get("fondateur", False), "pdf": url_fichier(e["chemin"]),
+                     "fiche": fiche_par_doi.get(doi, ""), "doi": doi if doi.startswith("10.") else "",
+                     "zotero": cle_zotero.get(doi) or cle_zotero.get("t:" + re.sub(r"[^a-z0-9]", "", (e.get("titre") or "").lower())[:40], "")})
+    try:
+        doc = pymupdf.open(p)
+    except Exception:
+        continue
+    fin = False
+    for num, page in enumerate(doc, 1):
+        if fin:
+            break
+        texte = page.get_text()
+        mref = re.search(r"\n\s*(References|REFERENCES|Bibliographie|Références|Literature Cited)\s*\n", texte)
+        if mref and num > 2:
+            texte, fin = texte[:mref.start()], True
+        texte = re.sub(r"-\n(?=[a-z])", "", texte)
+        texte = re.sub(r"\s+", " ", texte).strip()
+        for k in range(0, len(texte), 650):
+            bout = texte[k:k + 750]
+            if len(bout) > 120:
+                passages.append({"id": f"p:{aid}:{num}:{k}", "kind": "passage", "a": aid, "page": num, "texte": bout})
+    doc.close()
+
+# --- Bibliographies (vues Références / Carte / Explorer), produites par construire_references.py ---
+B = None
+f_vues = DATA / "references_vues.json"
+if f_vues.exists():
+    B = json.loads(f_vues.read_text(encoding="utf-8"))
+    lib = {}
+    for x in fiches:
+        if x["doi"]:
+            lib.setdefault(x["doi"], {}).update(fiche=x["id"], theme=x["theme"], etoiles=x["etoiles"], pdf=x["pdf"], zotero=x["zotero"])
+    for x in articles:
+        if x["doi"]:
+            e = lib.setdefault(x["doi"], {})
+            e.setdefault("theme", x["theme"]); e.setdefault("pdf", x["pdf"]); e.setdefault("zotero", x["zotero"])
+            e["pdf"] = e.get("pdf") or x["pdf"]
+    B["lib"] = lib
+def tableaux():
+    """Les onglets du classeur « Tableaux de synthèse » (relu à chaque construction : la page suit les mises à jour).
+    Chaque onglet : en-têtes, lignes (valeurs), couleur de fond de chaque ligne. Les formules (onglet Puissance)
+    sont gardées telles quelles : la page refait le calcul en direct."""
+    import openpyxl
+    f = RACINE / "Tableaux de synthèse" / "Synthese_preuves_et_echelles.xlsx"
+    if not f.exists():
+        return {"fichier": "", "onglets": []}
+    wb = openpyxl.load_workbook(f)
+    onglets = []
+    for ws in wb.worksheets:
+        lignes, couleurs = [], []
+        for row in ws.iter_rows():
+            vals = [("" if c.value is None else c.value) for c in row]
+            while vals and vals[-1] == "":
+                vals.pop()
+            vals = [v if isinstance(v, (int, float, str)) else str(v) for v in vals]
+            lignes.append(vals)
+            fg = row[0].fill.fgColor.rgb if row and row[0].fill and row[0].fill.fill_type == "solid" else None
+            couleurs.append(fg[-6:] if isinstance(fg, str) and fg not in ("00000000",) else "")
+        onglets.append({"nom": ws.title, "lignes": lignes, "couleurs": couleurs})
+    return {"fichier": url_fichier(str(f.relative_to(RACINE))), "maj": f.stat().st_mtime, "onglets": onglets}
+
+
+# Profil du chercheur pour la page (titre, thèmes, exemples de recherche, Zotero relié ou non, traduction)
+PROFIL = {"titre": CONFIG.get("titre_bibliotheque", "Ma bibliothèque de recherche"), "themes": CONFIG.get("themes", []),
+          "exemples": CONFIG.get("exemples_recherche", []), "zotero": bool(CONFIG.get("zotero_actif")),
+          "discipline": CONFIG.get("discipline", ""), "sujet": CONFIG.get("sujet_court", ""),
+          "langue": CONFIG.get("langue_traduction", "français"), "dico": CONFIG.get("dico_fr_en", {})}
+
+f_veille = DATA / "veille_registre.json"  # bibliothèque annexe de la veille (copie de secours si la page est ouverte sans serveur)
+V = json.loads(f_veille.read_text(encoding="utf-8")) if f_veille.exists() else {}
+donnees = json.dumps({"fiches": fiches, "articles": articles, "passages": passages, "B": B, "V": V, "T": tableaux(), "P": PROFIL}, ensure_ascii=False)
+minisearch = (RACINE / "scripts" / "vendor" / "minisearch.min.js").read_text(encoding="utf-8")
+gabarit = (RACINE / "scripts" / "recherche_gabarit.html").read_text(encoding="utf-8")
+page = gabarit.replace("/*MINISEARCH*/", minisearch).replace("/*DONNEES*/", donnees.replace("</", "<\\/"))
+DEST.write_text(page, encoding="utf-8")
+print(f"-> {DEST} : {len(fiches)} fiches, {len(articles)} PDF, {len(passages)} passages "
+      f"({DEST.stat().st_size / 1e6:.1f} Mo)")

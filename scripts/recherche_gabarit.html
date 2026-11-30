@@ -1,0 +1,1120 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ma bibliothèque de recherche</title>
+<style>
+:root{--bg:#f6f7f9;--carte:#fff;--texte:#1d2330;--doux:#5b6475;--ligne:#e3e6ec;--accent:#1f4e79;--accent2:#e8f0f8;--surl:#fff1a8;--ok:#2e7d32}
+@media (prefers-color-scheme:dark){:root{--bg:#14171c;--carte:#1d2128;--texte:#e7e9ee;--doux:#9aa3b2;--ligne:#2c313a;--accent:#7fb3e6;--accent2:#22303f;--surl:#5c4f12;--ok:#7bc47f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--texte);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:var(--carte);border-bottom:1px solid var(--ligne);padding:18px 16px 12px;position:sticky;top:0;z-index:5}
+.centre{max-width:980px;margin:0 auto}
+h1{font-size:19px;margin:0 0 2px}
+.sous{color:var(--doux);font-size:13px;margin-bottom:10px}
+#q{width:100%;font-size:18px;padding:12px 14px;border:2px solid var(--ligne);border-radius:10px;background:var(--bg);color:var(--texte);outline:none}
+#q:focus{border-color:var(--accent)}
+.exemples{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--ligne);background:var(--carte);color:var(--texte);border-radius:999px;padding:3px 10px;font-size:13px;cursor:pointer}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.barre{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;font-size:13px}
+.onglets button{border:0;background:none;color:var(--doux);font-size:14px;padding:6px 10px;border-bottom:2px solid transparent;cursor:pointer}
+.onglets button.on{color:var(--accent);border-color:var(--accent);font-weight:600}
+select,label{font-size:13px;color:var(--texte)}
+select{background:var(--carte);border:1px solid var(--ligne);border-radius:6px;padding:3px 6px}
+main{padding:14px 16px 60px}
+.info{color:var(--doux);font-size:13px;margin:4px 0 12px}
+.res{background:var(--carte);border:1px solid var(--ligne);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.res h3{font-size:15.5px;margin:0 0 4px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.tag{font-size:12px;background:var(--accent2);color:var(--accent);border-radius:6px;padding:1px 8px}
+.tag.f{background:#fde9c9;color:#8a5300}
+.extrait{font-size:14px;color:var(--texte)}
+.extrait .p{color:var(--doux);font-size:12px;font-weight:600;margin-right:6px}
+mark{background:var(--surl);color:inherit;border-radius:3px;padding:0 1px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.actions a,.actions button{font-size:13px;text-decoration:none;border:1px solid var(--ligne);border-radius:8px;padding:4px 10px;color:var(--accent);background:var(--carte);cursor:pointer}
+.plus{font-size:13px;color:var(--accent);cursor:pointer;margin-top:6px;display:inline-block}
+#tiroir{position:fixed;top:0;right:0;width:min(720px,100%);height:100%;background:var(--carte);border-left:1px solid var(--ligne);box-shadow:-8px 0 24px rgba(0,0,0,.15);transform:translateX(105%);transition:transform .2s;z-index:10;display:flex;flex-direction:column}
+#tiroir.ouvert{transform:none}
+#tiroir .haut{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--ligne)}
+#tiroir .corps{overflow:auto;padding:4px 20px 40px}
+#tiroir h1{font-size:18px}#tiroir h2{font-size:15.5px;margin-top:22px;color:var(--accent)}
+#tiroir table{border-collapse:collapse;font-size:13px}#tiroir td,#tiroir th{border:1px solid var(--ligne);padding:3px 6px}
+.vide{text-align:center;color:var(--doux);padding:40px 0}
+@media (max-width:600px){#q{font-size:16px}}
+</style>
+</head>
+<body>
+<header><div class="centre">
+  <h1 id="titre-biblio">📚 Ma bibliothèque de recherche</h1>
+  <div class="sous" id="stats"></div>
+  <input id="q" type="search" placeholder="Pose ta question ou tape des mots-clés… — touche / pour revenir ici" autofocus>
+  <div class="exemples" id="exemples"></div>
+  <div class="barre">
+    <span class="onglets"><button data-m="tout" class="on">Tout</button><button data-m="fiche">Fiches</button><button data-m="passage">Passages des PDF</button></span>
+    <span id="themes"></span>
+    <label>Étoiles ≥ <select id="et"><option value="0">toutes</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+    <label>Design <select id="de"><option value="">tous</option></select></label>
+    <label><input type="checkbox" id="fo"> Fondateurs seulement</label>
+  </div>
+</div></header>
+<main class="centre"><div class="info" id="info"></div><div id="res"></div></main>
+<aside id="tiroir" role="dialog" aria-label="Fiche de lecture"><div class="haut"><strong>Fiche de lecture</strong><button class="chip" id="fermer">← Retour</button></div><div class="corps" id="fiche"></div></aside>
+<script>/*MINISEARCH*/</script>
+<script>
+const D = /*DONNEES*/;
+const norm = s => (s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+// Termes français courants -> équivalents anglais (les articles sont surtout en anglais)
+const FR_EN = Object.assign({"isolement":"isolation isolated","collectif":"collective","collectifs":"collective",
+ "emotionnelle":"emotional","emotions":"emotions emotion","appartenance":"belonging membership","identification":"identification",
+ "identite":"identity","soutien":"support","social":"social","sociale":"social","bien-etre":"well-being wellbeing","estime":"esteem",
+ "personnes":"","agees":"older aged elderly","age":"older age","jeunes":"young youth","adultes":"adults","enfants":"children",
+ "etudiants":"students","echelle":"scale","mesure":"measure","intervention":"intervention","groupe":"group","groupes":"groups",
+ "sante":"health","mortalite":"mortality","longitudinale":"longitudinal","meta-analyse":"meta-analysis","revue":"review",
+ "experimentale":"experimental","qualitative":"qualitative","validation":"validation","effet":"effect","effets":"effects",
+ "facteurs":"factors","risque":"risk","traitement":"treatment","patients":"patients","ecole":"school","travail":"work",
+ "femmes":"women","hommes":"men","famille":"family","pauvrete":"poverty","inegalites":"inequalities"}, (D.P||{}).dico||{});
+const VIDES = new Set("le la les des de du un une et ou en au aux a quel quels quelle quelles qui que quoi est sont ce ces sur pour par avec chez dans articles article etudes etude qu ont il elles ils the of and in on for with to what which".split(" "));
+function requete(q){ const mots=norm(q).split(/[^a-z0-9\-]+/).filter(m=>m&&!VIDES.has(m));
+  const exp=[]; mots.forEach(m=>{exp.push(m); if(FR_EN[m]) exp.push(...FR_EN[m].split(" ").filter(Boolean));}); return {mots, exp:[...new Set(exp)]}; }
+const opt = {processTerm:t=>{t=norm(t);return VIDES.has(t)?null:t}, searchOptions:{prefix:true,fuzzy:0.15}};
+const idxF = new MiniSearch({fields:["titre","resume","texte","population","apa"],storeFields:["id"],...opt,searchOptions:{...opt.searchOptions,boost:{titre:3,resume:2}}});
+idxF.addAll(D.fiches);
+// le titre et l'auteur de l'article sont cherchés avec chaque passage (utile pour les PDF traduits)
+const idxP = new MiniSearch({fields:["texte","titre"],storeFields:["id"],...opt,
+  extractField:(doc,f)=>f==="titre"?(D.articles[doc.a].titre+" "+D.articles[doc.a].auteur):doc[f],
+  searchOptions:{...opt.searchOptions,boost:{titre:2}}}); idxP.addAll(D.passages);
+const F = Object.fromEntries(D.fiches.map(f=>[f.id,f])), P = Object.fromEntries(D.passages.map(p=>[p.id,p]));
+document.getElementById("stats").textContent = `${D.fiches.length} fiches de lecture · ${D.articles.length} PDF · ${D.passages.length} passages indexés — tout fonctionne hors ligne`;
+// filtres
+let mode="tout"; const themesOn=new Set();
+const themes=[...new Set([...D.fiches.map(f=>f.theme),...D.articles.map(a=>a.theme)].filter(Boolean))].sort();
+document.getElementById("themes").innerHTML = themes.map(t=>`<button class="chip" data-t="${t}">${t}</button>`).join(" ");
+const designs=[...new Set(D.fiches.map(f=>(f.design||"").split(/[.(,;]/)[0].trim()).filter(Boolean))].sort();
+document.getElementById("de").innerHTML += designs.map(d=>`<option>${d}</option>`).join("");
+const EX=(D.P||{}).exemples||[];
+if((D.P||{}).titre){ document.title=D.P.titre; document.getElementById("titre-biblio").textContent="📚 "+D.P.titre; }
+if(EX.length) document.getElementById("q").placeholder=`Pose ta question ou tape des mots-clés… (ex. ${EX[0]}) — touche / pour revenir ici`;
+document.getElementById("exemples").innerHTML = EX.map(e=>`<button class="chip ex">${e}</button>`).join("");
+document.querySelectorAll(".ex").forEach(b=>b.onclick=()=>{q.value=b.textContent;lancer()});
+document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{b.classList.toggle("on");b.classList.contains("on")?themesOn.add(b.dataset.t):themesOn.delete(b.dataset.t);lancer()});
+document.querySelectorAll(".onglets button").forEach(b=>b.onclick=()=>{document.querySelectorAll(".onglets button").forEach(x=>x.classList.remove("on"));b.classList.add("on");mode=b.dataset.m;lancer()});
+["et","de","fo"].forEach(i=>document.getElementById(i).onchange=lancer);
+const q=document.getElementById("q"); let tempo; q.oninput=()=>{clearTimeout(tempo);tempo=setTimeout(lancer,180)};
+function surligne(txt, mots){ let h=txt.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  mots.filter(m=>m.length>2).forEach(m=>{const re=new RegExp("(\\b"+m.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"[\\w\\-]*)","gi"); h=h.replace(re,"<mark>$1</mark>")}); return h; }
+function extrait(txt, mots, n=320){ const t=norm(txt); let i=-1; for(const m of mots){i=t.indexOf(m); if(i>=0)break;}
+  const d=Math.max(0,i-120); return (d>0?"… ":"")+txt.slice(d,d+n)+(d+n<txt.length?" …":""); }
+function boutons(o){ let b=""; if(o.fiche) b+=`<button data-fiche="${o.fiche}">📄 Lire la fiche</button>`;
+  if(o.pdf) b+=`<a href="${o.pdf}${o.page?"#page="+o.page:""}" target="_blank">📕 Ouvrir le PDF${o.page?" (p. "+o.page+")":""}</a>`;
+  if(o.zotero) b+=`<a href="zotero://select/library/items/${o.zotero}">🗂️ Ouvrir dans Zotero</a>`;
+  if(o.doi) b+=`<a href="https://doi.org/${o.doi}" target="_blank">🔗 DOI</a>`; return `<div class="actions">${b}</div>`; }
+function okFiltres(theme, etoiles, design, fond){ if(themesOn.size&&!themesOn.has(theme))return false;
+  const et=+document.getElementById("et").value; if(et&&etoiles!==undefined&&etoiles<et)return false;
+  const de=document.getElementById("de").value; if(de&&!(design||"").startsWith(de))return false;
+  if(document.getElementById("fo").checked&&!fond)return false; return true; }
+function chercher(idx, exp, brut, texteDe){ let r=idx.search(exp.join(" "),{combineWith:"AND"}); if(!r.length) r=idx.search(exp.join(" "),{combineWith:"OR"});
+  // l'expression exacte tapée (entre guillemets ou en plusieurs mots) passe devant
+  const phrase=norm(brut).trim(); if(phrase.split(/\s+/).length>1){ r.forEach(x=>{ if(norm(texteDe(x.id)).includes(phrase)) x.score*=50; }); r.sort((a,b)=>b.score-a.score); }
+  return r; }
+function lancer(){ document.body.classList.toggle("en-recherche",!!q.value.trim()); const {mots,exp}=requete(q.value); const out=[]; let nf=0,np=0;
+  if(!mots.length){ document.getElementById("info").textContent="Tape un mot-clé ou une question. Les filtres affinent les résultats.";
+    document.getElementById("res").innerHTML = D.fiches.filter(f=>okFiltres(f.theme,f.etoiles,f.design,true)).sort((a,b)=>b.etoiles-a.etoiles).slice(0,40).map(carteFiche([])).join(""); bind(); return; }
+  if(mode!=="passage"){ const r=chercher(idxF,exp,q.value,id=>F[id].titre+" "+F[id].texte).map(x=>F[x.id]).filter(f=>okFiltres(f.theme,f.etoiles,f.design,true)); nf=r.length;
+    if(r.length) out.push(`<div class="info">📄 ${r.length} fiche(s)</div>`+r.slice(0,25).map(carteFiche(mots.concat(exp))).join("")); }
+  if(mode!=="fiche"){ const r=chercher(idxP,exp,q.value,id=>D.articles[P[id].a].titre+" "+P[id].texte).map(x=>P[x.id]); const par={}, ordre=[];
+    r.forEach(p=>{const a=D.articles[p.a]; if(!okFiltres(a.theme,undefined,undefined,a.fondateur))return; if(!par[p.a]){par[p.a]=[];ordre.push(p.a)} par[p.a].push(p)});
+    const ids=ordre; np=ids.length;
+    if(ids.length) out.push(`<div class="info">📕 Passages trouvés dans ${ids.length} PDF</div>`+ids.slice(0,30).map(i=>cartePassages(D.articles[i],par[i],mots.concat(exp))).join("")); }
+  document.getElementById("info").textContent = (nf||np)?`Recherche : ${exp.join(", ")}`:"";
+  document.getElementById("res").innerHTML = out.join("") || `<div class="vide">Aucun résultat. Essaie un synonyme, ou des mots-clés en anglais.</div>`; bind(); }
+const carteFiche = mots => f => `<div class="res"><h3>${surligne(f.titre,mots)}</h3>
+  <div class="meta"><span class="tag">${f.theme||"—"}</span><span class="tag">${"★".repeat(f.etoiles)}${"☆".repeat(5-f.etoiles)}</span><span class="tag">${(f.design||"").split(/[.(,;]/)[0]}</span></div>
+  <div class="extrait">${surligne(extrait(f.resume+" "+f.population, mots, 420), mots)}</div>${boutons({fiche:f.id,pdf:f.pdf,zotero:f.zotero,doi:f.doi})}</div>`;
+function cartePassages(a, ps, mots){ const [p0,...autres]=ps; const id="pl"+p0.a;
+  return `<div class="res"><h3>${a.auteur} ${a.annee} — ${a.titre}</h3>
+  <div class="meta"><span class="tag">${a.theme||"—"}</span>${a.fondateur?'<span class="tag f">Fondateur</span>':""}${a.fiche?'<span class="tag">Fiche disponible</span>':""}</div>
+  <div class="extrait"><span class="p">p. ${p0.page}</span>${surligne(extrait(p0.texte,mots),mots)}</div>
+  ${autres.length?`<span class="plus" data-plus="${id}">+ ${autres.length} autre(s) passage(s)</span><div id="${id}" hidden>${autres.slice(0,12).map(p=>`<div class="extrait" style="margin-top:8px"><span class="p">p. ${p.page}</span>${surligne(extrait(p.texte,mots),mots)} <a href="${a.pdf}#page=${p.page}" target="_blank">ouvrir</a></div>`).join("")}</div>`:""}
+  ${boutons({fiche:a.fiche,pdf:a.pdf,page:p0.page,zotero:a.zotero,doi:a.doi})}</div>`; }
+function md(t){ const e=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  return t.split("\n").map(l=>{ let x=e(l).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/\*(.+?)\*/g,"<i>$1</i>").replace(/(https:\/\/doi\.org\/\S+)/g,'<a href="$1" target="_blank">$1</a>');
+    if(/^# /.test(l))return `<h1>${x.slice(2)}</h1>`; if(/^## /.test(l))return `<h2>${x.slice(3)}</h2>`;
+    if(/^\|/.test(l)){ if(/^\|[\s\-:|]+\|$/.test(l))return ""; return "<table><tr>"+x.split("|").slice(1,-1).map(c=>`<td>${c.trim()}</td>`).join("")+"</tr></table>"; }
+    if(/^\s*[-•] /.test(l))return `<div style="margin-left:${(l.match(/^\s*/)[0].length)*6+8}px">• ${x.replace(/^\s*[-•] /,"")}</div>`;
+    return l.trim()?`<p>${x}</p>`:""; }).join(""); }
+function bind(){ document.querySelectorAll("[data-fiche]").forEach(b=>b.onclick=()=>{ const f=F[b.dataset.fiche];
+    document.getElementById("fiche").innerHTML = md(f.texte) + boutons({pdf:f.pdf,zotero:f.zotero,doi:f.doi}); document.getElementById("tiroir").classList.add("ouvert"); document.getElementById("fermer").focus(); });
+  document.querySelectorAll("[data-plus]").forEach(s=>s.onclick=()=>{const d=document.getElementById(s.dataset.plus); d.hidden=!d.hidden;}); }
+document.getElementById("fermer").onclick=()=>document.getElementById("tiroir").classList.remove("ouvert");
+document.addEventListener("keydown",e=>{ if(e.key==="Escape")document.getElementById("tiroir").classList.remove("ouvert"); if(e.key==="/"&&document.activeElement!==q){e.preventDefault();q.focus();} });
+lancer();
+</script>
+<!-- ===================== Traducteur IA (clic droit sur une sélection) ===================== -->
+<style>
+#tr-menu{position:fixed;z-index:50;background:var(--carte);border:1px solid var(--ligne);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:4px;display:none;min-width:190px}
+#tr-menu button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--texte);font-size:14px;padding:7px 12px;border-radius:7px;cursor:pointer}
+#tr-menu button:hover{background:var(--accent2)}
+#tr-bulle{position:fixed;z-index:49;width:min(440px,calc(100vw - 24px));max-height:min(60vh,520px);overflow:auto;background:var(--carte);color:var(--texte);border:1px solid var(--ligne);border-left:4px solid var(--accent);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:12px 14px;display:none;font-size:14.5px}
+#tr-bulle .src{color:var(--doux);font-size:12.5px;font-style:italic;margin-bottom:8px;max-height:4.5em;overflow:hidden}
+#tr-bulle .trad{white-space:pre-wrap;line-height:1.55}
+#tr-bulle .pied{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:10px;font-size:12px;color:var(--doux)}
+#tr-bulle .pied button,#tr-reglages button{font-size:12.5px;border:1px solid var(--ligne);border-radius:7px;padding:3px 9px;background:var(--carte);color:var(--accent);cursor:pointer}
+#tr-reglages{position:fixed;z-index:60;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;padding:16px}
+#tr-reglages .boite{background:var(--carte);color:var(--texte);border-radius:14px;padding:18px 20px;width:min(520px,100%);box-shadow:0 16px 40px rgba(0,0,0,.3)}
+#tr-reglages h2{font-size:17px;margin:0 0 6px}#tr-reglages p{font-size:13px;color:var(--doux);margin:6px 0}
+#tr-reglages label{display:block;font-size:13.5px;margin-top:10px}
+#tr-reglages select,#tr-reglages input{width:100%;font-size:14px;padding:7px 9px;margin-top:4px;border:1px solid var(--ligne);border-radius:8px;background:var(--bg);color:var(--texte)}
+#tr-reglages .ligne{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#tr-etat{font-size:13px;margin-top:8px}
+.tr-attente{display:inline-block;width:14px;height:14px;border:2px solid var(--ligne);border-top-color:var(--accent);border-radius:50%;animation:tr-tourne .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes tr-tourne{to{transform:rotate(360deg)}}
+</style>
+<div id="tr-menu" role="menu"><button id="tr-go" role="menuitem">🌐 Traduire</button><button id="tr-copier" role="menuitem">📋 Copier</button><button id="tr-regl" role="menuitem">⚙ Réglages de la traduction</button></div>
+<div id="tr-bulle" role="dialog" aria-live="polite"><div class="src" id="tr-src"></div><div class="trad" id="tr-trad"></div>
+  <div class="pied"><span id="tr-info"></span><span><button id="tr-cop2">Copier</button> <button id="tr-ferme">Fermer ✕</button></span></div></div>
+<div id="tr-reglages"><div class="boite">
+  <h2>🌐 Traducteur IA</h2>
+  <p>Surligne un mot ou un passage, fais un clic droit, puis « Traduire ». L'IA tient compte de la phrase autour et du titre de l'article. (Maj + clic droit garde le menu habituel du navigateur.)</p>
+  <label>Moteur
+    <select id="tr-moteur">
+      <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite — gratuit (clé Google AI Studio)</option>
+      <option value="claude-haiku-5-5">Claude Haiku 5.5 — payant, environ 1 à 2 $ par mois</option>
+      <option value="claude-sonnet-5-5">Claude Sonnet 5.5 — payant, plus fin, environ 15 à 35 $ par mois</option>
+    </select></label>
+  <label>Clé de l'API (colle-la toi-même ; elle reste dans ce navigateur, sur cet ordinateur)
+    <input id="tr-cle" type="password" autocomplete="off" placeholder="Clé Google AI Studio (commence souvent par AIza…)"></label>
+  <div class="ligne"><button id="tr-save">Enregistrer</button><button id="tr-test">Tester</button><button id="tr-oubli">Oublier la clé</button><button id="tr-fermer-regl">Fermer</button></div>
+  <div id="tr-etat"></div>
+</div></div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+const moteur=()=>LS.get("tr_moteur")||"gemini-3.5-flash-lite";
+const cleDe=m=>LS.get(m.startsWith("gemini")?"tr_cle_gemini":"tr_cle_claude")||"";
+const CONSIGNE=`Tu es un traducteur expert en ${(D.P||{}).discipline||"recherche scientifique"}${(D.P||{}).sujet?" (sujet : "+D.P.sujet+")":""}. Tu aides un chercheur qui lit des articles scientifiques en langue étrangère.
+Traduis en ${(D.P||{}).langue||"français"} le PASSAGE, de façon fidèle, claire et naturelle.
+- Sers-toi du CONTEXTE (la phrase ou le paragraphe autour, et le titre de l'article) uniquement pour choisir le bon sens : ne traduis pas le contexte.
+- Garde les termes consacrés de la discipline dans la langue cible. Pour un concept clé, ajoute une fois le terme d'origine entre parenthèses.
+- Ne traduis pas les sigles, noms d'échelles, statistiques (β, r, d, IC, p, N) ni les références (Auteur, année).
+- Si le PASSAGE est un seul mot ou une courte expression : donne d'abord la traduction, puis à la ligne « Sens ici : » et une phrase simple qui explique ce que le mot veut dire dans ce contexte.
+- Si le PASSAGE est déjà dans la langue cible, explique-le simplement en une ou deux phrases.
+Réponds uniquement avec la traduction (et « Sens ici » si besoin), sans introduction ni commentaire.`;
+function contexteDe(sel){ const r=sel.rangeCount?sel.getRangeAt(0):null; let n=r?r.commonAncestorContainer:null; if(n&&n.nodeType!==1)n=n.parentElement;
+  const bloc=n&&(n.closest("p,.extrait,li,td,div"))||n; let ctx=(bloc&&bloc.innerText||"").replace(/\s+/g," ").trim();
+  const t=sel.toString().replace(/\s+/g," ").trim(); const i=ctx.indexOf(t); if(ctx.length>1400) ctx=i>=0?ctx.slice(Math.max(0,i-600),i+t.length+600):ctx.slice(0,1400);
+  const carte=n&&n.closest(".res"); const titre=(n&&n.closest("#lecteur"))?document.getElementById("lc-titre").textContent:carte?(carte.querySelector("h3")||{}).innerText:(n&&n.closest("#tiroir")?((document.querySelector("#fiche h1")||{}).innerText):"");
+  return {texte:t, contexte:ctx, titre:(titre||"").trim()}; }
+async function appeler(m, cle, d){
+  const msg=`TITRE DE L'ARTICLE : ${d.titre||"(inconnu)"}\n\nCONTEXTE : ${d.contexte||"(aucun)"}\n\nPASSAGE À TRADUIRE : ${d.texte}`;
+  if(m.startsWith("gemini")){
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:"POST",
+      headers:{"content-type":"application/json","x-goog-api-key":cle},
+      body:JSON.stringify({systemInstruction:{parts:[{text:CONSIGNE}]},contents:[{role:"user",parts:[{text:msg}]}]})});
+    const j=await r.json().catch(()=>({})); if(!r.ok) throw {statut:r.status, detail:(j.error&&j.error.message)||""};
+    return ((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
+  }
+  // Appel direct à l'API Messages d'Anthropic depuis une page locale (pas de SDK possible dans un fichier HTML seul)
+  const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":cle,
+      "anthropic-version":"2026-10-21","anthropic-dangerous-direct-browser-access":"true"},
+    body:JSON.stringify({model:m,max_tokens:4000,output_config:{effort:"low"},system:CONSIGNE,messages:[{role:"user",content:msg}]})});
+  const j=await r.json().catch(()=>({})); if(!r.ok) throw {statut:r.status, detail:(j.error&&j.error.message)||""};
+  if(j.stop_reason==="refusal") throw {statut:"refus", detail:""};
+  return (j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("").trim();
+}
+function messageErreur(e,m){ const s=e&&e.statut;
+  if(s===401||s===403||(s===400&&/api key|API_KEY_INVALID/i.test(e.detail))) return "La clé est refusée. Vérifie-la dans ⚙ Réglages de la traduction.";
+  if(s===429) return m.startsWith("gemini")?"Quota gratuit de Gemini atteint pour le moment. Réessaie plus tard ou change de moteur.":"Trop de demandes d'un coup, ou crédit épuisé. Réessaie dans une minute.";
+  if(s===400&&/credit|balance/i.test(e.detail)) return "Le crédit du compte Claude est épuisé.";
+  if(s==="refus") return "Le modèle a refusé ce passage. Essaie avec un passage plus court.";
+  if(!s) return "Pas de connexion au service de traduction (internet coupé, ou navigateur qui bloque l'appel).";
+  return `Erreur ${s}. ${e.detail||""}`; }
+let derniere=null;
+function placer(el, x, y){ el.style.display="block"; const w=el.offsetWidth,h=el.offsetHeight;
+  el.style.left=Math.max(8,Math.min(x,innerWidth-w-8))+"px"; el.style.top=(y+h+12>innerHeight?Math.max(8,y-h-12):y+12)+"px"; }
+async function traduire(){
+  $("tr-menu").style.display="none"; const d=derniere; if(!d||!d.texte) return;
+  const m=moteur(), cle=cleDe(m); const b=$("tr-bulle");
+  $("tr-src").textContent="« "+(d.texte.length>220?d.texte.slice(0,220)+"…":d.texte)+" »";
+  $("tr-info").textContent=m.replace("claude-","Claude ").replace("gemini-","Gemini ").replace(/-(\d)-(\d)/," $1.$2").replace("haiku","Haiku").replace("sonnet","Sonnet");
+  placer(b,d.x,d.y);
+  if(!cle){ $("tr-trad").textContent="Il faut d'abord enregistrer une clé : clic droit → ⚙ Réglages de la traduction."; return; }
+  const k="tr_cache:"+m+":"+d.texte+"|"+d.contexte.slice(0,200); const c=LS.get(k);
+  if(c){ $("tr-trad").textContent=c; return; }
+  $("tr-trad").innerHTML='<span class="tr-attente"></span>Traduction en cours…';
+  try{ const t=await appeler(m,cle,d); $("tr-trad").textContent=t||"(réponse vide)"; if(t) LS.set(k,t); placer(b,d.x,d.y); }
+  catch(e){ $("tr-trad").textContent=messageErreur(e,m); }
+}
+document.addEventListener("contextmenu",e=>{
+  if(e.shiftKey) return; const sel=getSelection(); const t=sel.toString().trim();
+  if(!t||e.target.closest("input,textarea,#tr-reglages")) return;
+  e.preventDefault(); derniere={...contexteDe(sel),x:e.clientX,y:e.clientY};
+  const menu=$("tr-menu"); menu.style.display="block";
+  menu.style.left=Math.min(e.clientX,innerWidth-menu.offsetWidth-8)+"px"; menu.style.top=Math.min(e.clientY,innerHeight-menu.offsetHeight-8)+"px";
+});
+document.addEventListener("mouseup",e=>{ setTimeout(()=>{ const s=getSelection(), t=s.toString().trim();
+  let p=document.getElementById("tr-pop"); if(!p){ p=document.createElement("button"); p.id="tr-pop"; p.className="chip"; p.textContent="🌐 Traduire"; document.body.appendChild(p);
+    p.addEventListener("mousedown",ev=>ev.preventDefault()); }
+  if(!t||t.length>3000||e.button!==0||e.target.closest("input,textarea,button,#tr-menu,#tr-bulle,#tr-pop,#tr-reglages")){ p.style.display="none"; return; }
+  p.style.left=Math.min(e.clientX+8,innerWidth-120)+"px"; p.style.top=Math.min(e.clientY+14,innerHeight-40)+"px"; p.style.display="block";
+  p.onclick=()=>{ derniere={...contexteDe(s),x:e.clientX,y:e.clientY}; p.style.display="none"; traduire(); }; },10); });
+document.addEventListener("mousedown",e=>{ const pp=document.getElementById("tr-pop"); if(pp&&!e.target.closest("#tr-pop")) pp.style.display="none"; if(!e.target.closest("#tr-menu")) $("tr-menu").style.display="none";
+  if(!e.target.closest("#tr-bulle,#tr-menu")) $("tr-bulle").style.display="none"; });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ $("tr-menu").style.display="none"; $("tr-bulle").style.display="none"; $("tr-reglages").style.display="none"; } });
+$("tr-go").onclick=traduire;
+$("tr-copier").onclick=()=>{ navigator.clipboard&&navigator.clipboard.writeText(derniere?derniere.texte:""); $("tr-menu").style.display="none"; };
+$("tr-cop2").onclick=()=>navigator.clipboard&&navigator.clipboard.writeText($("tr-trad").textContent);
+$("tr-ferme").onclick=()=>$("tr-bulle").style.display="none";
+function ouvrirReglages(){ $("tr-menu").style.display="none"; $("tr-moteur").value=moteur(); $("tr-cle").value=cleDe(moteur()); $("tr-etat").textContent=""; $("tr-reglages").style.display="flex"; }
+$("tr-regl").onclick=ouvrirReglages;
+$("tr-moteur").onchange=()=>{ $("tr-cle").value=cleDe($("tr-moteur").value); };
+$("tr-save").onclick=()=>{ const m=$("tr-moteur").value; LS.set("tr_moteur",m); const v=$("tr-cle").value.trim();
+  if(v) LS.set(m.startsWith("gemini")?"tr_cle_gemini":"tr_cle_claude",v); $("tr-etat").textContent="✅ Enregistré."; };
+$("tr-oubli").onclick=()=>{ const m=$("tr-moteur").value; LS.del(m.startsWith("gemini")?"tr_cle_gemini":"tr_cle_claude"); $("tr-cle").value=""; $("tr-etat").textContent="Clé oubliée."; };
+$("tr-test").onclick=async()=>{ $("tr-save").onclick(); const m=moteur(); $("tr-etat").innerHTML='<span class="tr-attente"></span>Test en cours…';
+  try{ const t=await appeler(m,cleDe(m),{texte:"belonging",contexte:"A sense of belonging to the group reduced loneliness.",titre:"Test"}); $("tr-etat").textContent="✅ Ça marche : « belonging » → "+t.split("\n")[0]; }
+  catch(e){ $("tr-etat").textContent="❌ "+messageErreur(e,m); } };
+$("tr-fermer-regl").onclick=()=>$("tr-reglages").style.display="none";
+// Bouton d'accès aux réglages dans l'en-tête
+const s=document.getElementById("stats"); if(s){ const a=document.createElement("button"); a.className="chip"; a.style.marginLeft="8px"; a.textContent="🌐 Traducteur"; a.onclick=ouvrirReglages; s.after(a); }
+})();
+</script>
+<!-- ===================== Références, Carte de ma bibliothèque, Explorer ===================== -->
+<style>
+#nav-vues{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px}
+#nav-vues button{border:1px solid var(--ligne);background:var(--carte);color:var(--texte);border-radius:999px;padding:5px 12px;font-size:13.5px;cursor:pointer}
+#nav-vues button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#vue{position:fixed;inset:0;z-index:30;background:var(--bg);display:none;flex-direction:column}
+#vue.ouvert{display:flex}
+#vue-barre{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;background:var(--carte);border-bottom:1px solid var(--ligne);font-size:13px}
+#vue-barre h2{font-size:16px;margin:0 8px 0 0}
+#vue-barre button,#vue-barre label,#vue-barre select,#vue-barre input{font-size:13px}
+#vue-barre button{border:1px solid var(--ligne);border-radius:8px;padding:4px 10px;background:var(--carte);color:var(--accent);cursor:pointer}
+#vue-barre button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+#vue-barre input[type=search]{border:1px solid var(--ligne);border-radius:8px;padding:4px 8px;background:var(--bg);color:var(--texte);width:200px}
+#vue-corps{flex:1;display:flex;min-height:0}
+#vue-graphe{flex:1;min-width:0;position:relative}
+#vue-graphe svg{width:100%;height:100%;display:block}
+#vue-cote{width:min(440px,45vw);border-left:1px solid var(--ligne);background:var(--carte);overflow:auto;padding:12px 14px}
+#vue-liste{flex:1;overflow:auto;padding:12px 16px}
+.legende{position:absolute;left:10px;bottom:10px;pointer-events:none;opacity:.9;background:var(--carte);border:1px solid var(--ligne);border-radius:8px;padding:6px 10px;font-size:12px;max-width:60%}
+.legende span{display:inline-flex;align-items:center;gap:4px;margin-right:10px}
+.legende i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.ref{border-bottom:1px solid var(--ligne);padding:8px 0;font-size:13.5px}
+.ref .t{font-weight:600}
+.ref .m{color:var(--doux);font-size:12.5px}
+.ref .b{display:inline-block;font-size:11.5px;border-radius:6px;padding:0 6px;margin:2px 4px 0 0}
+.b-bib{background:#e2efda;color:#2e6b1f}.b-zot{background:#ddebf7;color:#1f4e79}.b-nb{background:#fde9c9;color:#8a5300}.b-oa{background:#eee;color:#555}
+@media (prefers-color-scheme:dark){.b-bib{background:#23402a;color:#9fd8a8}.b-zot{background:#1f3347;color:#9cc7f0}.b-nb{background:#4a3612;color:#f4c77a}.b-oa{background:#333;color:#bbb}}
+.ref .act{margin-top:4px;display:flex;gap:6px;flex-wrap:wrap}
+.ref .act button,.ref .act a{font-size:12px;border:1px solid var(--ligne);border-radius:7px;padding:2px 8px;background:var(--carte);color:var(--accent);cursor:pointer;text-decoration:none}
+.ref .act button.sel{background:var(--accent);color:#fff}
+#sel-barre{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:35;background:var(--carte);border:1px solid var(--ligne);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:8px 12px;display:none;gap:8px;align-items:center;font-size:13px}
+#sel-barre button{border:1px solid var(--ligne);border-radius:8px;padding:4px 10px;background:var(--carte);color:var(--accent);cursor:pointer}
+.noeud{cursor:pointer}.noeud text{font-size:10px;fill:var(--texte);pointer-events:none}
+.lien{stroke:#9aa3b2;stroke-opacity:.35}
+.vide2{color:var(--doux);padding:20px 0}
+</style>
+<div id="vue" role="dialog">
+  <div id="vue-barre"></div>
+  <div id="vue-corps"></div>
+</div>
+<div id="sel-barre"><span id="sel-n"></span><button id="sel-doi">Copier les DOI</button><button id="sel-ris">Télécharger (.ris)</button><button id="sel-voir">Voir</button><button id="sel-vider">Vider</button></div>
+<script src="scripts/vendor/d3.min.js"></script>
+<script>
+(()=>{
+const B=D.B; if(!B) return;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const PALETTE=["#2E75B6","#C55A11","#548235","#7030A0","#BF8F00","#16A085","#C0392B","#7F8C8D","#3F6FD8","#B5651D"];
+const COUL={}; ((D.P||{}).themes||[]).forEach((t,i)=>{ COUL[t]=PALETTE[i%PALETTE.length]; COUL[t.normalize("NFD").replace(/[\u0300-\u036f]/g,"")]=PALETTE[i%PALETTE.length]; });
+const coul=t=>COUL[t]||COUL[String(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"")]||"#8e44ad";
+const nt=t=>(t||"").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,60);
+const LIB=B.lib, ART=B.articles, R=B.refs;
+const libParTitre={}; for(const d in ART){ const k=nt(ART[d].titre); if(k.length>15) libParTitre[k]=d; }
+const libDe=k=>{ const r=R[k]; if(!r) return null; if(r.doi&&ART[r.doi]) return r.doi; const t=nt(r.titre); return t.length>15?libParTitre[t]||null:null; };
+// qui cite quoi (dans la bibliothèque)
+const citants={}; for(const d in ART) for(const l of ART[d].liste) if(l.k){ (citants[l.k]=citants[l.k]||[]).push(d); }
+const nomCourt=d=>{ const a=ART[d]; return a?((a.auteurs||"").split(",")[0].replace(" et al.","")+" "+(a.annee||"")).trim():d; };
+// ----- sélection (pour Zotero) -----
+let SEL=new Set(); try{SEL=new Set(JSON.parse(localStorage.getItem("explorer_sel")||"[]"))}catch(e){}
+function majSel(){ try{localStorage.setItem("explorer_sel",JSON.stringify([...SEL]))}catch(e){}
+  $("sel-barre").style.display=SEL.size?"flex":"none"; $("sel-n").textContent=`${SEL.size} article(s) sélectionné(s)`;
+  document.querySelectorAll("[data-sel]").forEach(b=>{ const on=SEL.has(b.dataset.sel); b.classList.toggle("sel",on); b.textContent=on?"✓ Sélectionné":"☆ Sélectionner"; }); }
+$("sel-vider").onclick=()=>{ SEL.clear(); majSel(); };
+$("sel-doi").onclick=()=>{ const d=[...SEL].map(k=>R[k]&&R[k].doi).filter(Boolean); navigator.clipboard&&navigator.clipboard.writeText(d.join("\n"));
+  alert(`${d.length} DOI copiés.\nDans Zotero : clique sur la baguette magique (« Ajouter un document par son identifiant »), colle avec Ctrl+V, puis Entrée.`+(d.length<SEL.size?`\n(${SEL.size-d.length} article(s) sans DOI : utilise « Télécharger (.ris) ».)`:"")); };
+$("sel-ris").onclick=()=>{ const lignes=[]; for(const k of SEL){ const r=R[k]; if(!r) continue;
+    lignes.push("TY  - "+(/book/.test(r.type)?"BOOK":"JOUR"),"TI  - "+r.titre);
+    (r.auteurs||"").replace(" et al.","").split(", ").filter(Boolean).forEach(a=>lignes.push("AU  - "+a));
+    if(r.annee) lignes.push("PY  - "+r.annee); if(r.revue) lignes.push("T2  - "+r.revue); if(r.doi) lignes.push("DO  - "+r.doi);
+    lignes.push("N1  - Trouvé avec l'Explorer de ma bibliothèque (cité par "+(r.nb||0)+" de mes articles)","ER  - ",""); }
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([lignes.join("\r\n")],{type:"application/x-research-info-systems"}));
+  a.download="selection_explorer.ris"; a.click(); };
+$("sel-voir").onclick=()=>ouvrirExplorer(true);
+// ----- rendu d'une référence -----
+function ligneRef(k, extra){
+  const r=R[k]; const d=libDe(k); const cit=(citants[k]||[]);
+  const titre=r.titre||"(titre inconnu)";
+  let b=""; if(d) b+='<span class="b b-bib">Dans ta bibliothèque</span>'; if(r.zot&&!d) b+='<span class="b b-zot">Dans Zotero</span>';
+  if(cit.length>1) b+=`<span class="b b-nb">citée par ${cit.length} de tes articles</span>`;
+  let act=""; if(d){ const L=LIB[d]||{}; if(L.fiche) act+=`<button data-fiche="${L.fiche}">📄 Fiche</button>`;
+      if(L.pdf) act+=`<a href="${L.pdf}">📕 PDF</a>`; act+=`<button data-refs="${esc(d)}">📚 Ses références</button>`; }
+  else act+=`<button data-sel="${esc(k)}">☆ Sélectionner</button>`;
+  if(r.doi) act+=`<a href="https://doi.org/${esc(r.doi)}" target="_blank">🔗 DOI</a>`;
+  if(cit.length) act+=`<button data-cit="${esc(k)}">Qui la cite ?</button>`;
+  return `<div class="ref"><div class="t">${esc(titre)}</div><div class="m">${esc(r.auteurs)}${r.annee?" ("+r.annee+")":""}${r.revue?" — <i>"+esc(r.revue)+"</i>":""}${r.cites?" · cité "+r.cites+" fois dans le monde":""}</div>${b}${extra||""}<div class="act">${act}</div></div>`; }
+function ouvrirVue(titre){ const nv0=document.getElementById("nav-vues"); if(nv0) document.getElementById("stats").after(nv0); $("vue").classList.add("ouvert"); document.body.style.overflow="hidden"; $("vue-barre").innerHTML=`<button id="vue-retour">← Retour à la recherche</button><h2>${titre}</h2>`;
+  $("vue-retour").onclick=fermerVue; $("vue-corps").innerHTML=""; const nv=document.getElementById("nav-vues"); if(nv) $("vue-retour").after(nv); majNav(); }
+function fermerVue(){ const nv=document.getElementById("nav-vues"); if(nv) document.getElementById("stats").after(nv); $("vue").classList.remove("ouvert"); document.body.style.overflow=""; majNav("recherche"); }
+// ----- 1. Références d'un article -----
+function ouvrirRefs(doi){
+  const a=ART[doi]; if(!a) return; document.getElementById("tiroir").classList.remove("ouvert");
+  ouvrirVue("📚 Références");
+  const cites=Object.keys(ART).filter(o=>o!==doi&&ART[o].liste.some(l=>l.k&&libDe(l.k)===doi));
+  let h=`<div class="ref" style="border:0"><div class="t" style="font-size:15px">${esc(a.titre)}</div><div class="m">${esc(a.auteurs)} (${a.annee||"?"}) — ${a.liste.length} références`+
+    (a.source==="openalex"?" (liste OpenAlex : l'éditeur n'a pas déposé la bibliographie complète)":"")+`</div></div>`;
+  if(!a.liste.length) h+='<div class="vide2">La bibliographie de cet article n\'est pas disponible dans Crossref ni dans OpenAlex.</div>';
+  const dansBib=a.liste.filter(l=>l.k&&libDe(l.k)).length;
+  if(dansBib) h+=`<p class="m">${dansBib} de ces références sont déjà dans ta bibliothèque.</p>`;
+  h+=a.liste.map((l,i)=>l.k?ligneRef(l.k):`<div class="ref"><div class="m">${i+1}. ${esc(l.t)}</div><span class="b b-oa">non identifiée</span></div>`).join("");
+  $("vue-corps").innerHTML=`<div id="vue-liste">${h}</div><div id="vue-cote"><h3 style="font-size:14px;margin-top:0">Cité par tes articles (${cites.length})</h3>${cites.map(c=>`<div class="ref"><div class="t">${esc(ART[c].titre)}</div><div class="m">${esc(ART[c].auteurs)} (${ART[c].annee||"?"})</div><div class="act"><button data-refs="${esc(c)}">📚 Ses références</button>${LIB[c]&&LIB[c].fiche?`<button data-fiche="${LIB[c].fiche}">📄 Fiche</button>`:""}</div></div>`).join("")||'<div class="vide2">Aucun article de ta bibliothèque ne le cite.</div>'}</div>`;
+  majSel(); }
+// ----- graphe générique (d3-force) -----
+let sim=null;
+function graphe(noeuds, liens, opts){
+  if(sim) sim.stop(); const zone=$("vue-graphe"); zone.innerHTML=""; const W=zone.clientWidth, H=zone.clientHeight;
+  const svg=d3.select(zone).append("svg"); const g=svg.append("g");
+  const zm=d3.zoom().scaleExtent([0.1,8]).on("zoom",e=>g.attr("transform",e.transform)); svg.call(zm);
+  const cadrer=()=>{ const bb=g.node().getBBox(); if(!bb.width) return; const k=Math.min(3,0.92*Math.min(W/bb.width,H/bb.height));
+    svg.transition().duration(500).call(zm.transform,d3.zoomIdentity.translate(W/2-k*(bb.x+bb.width/2),H/2-k*(bb.y+bb.height/2)).scale(k)); };
+  const L=g.append("g").selectAll("line").data(liens).join("line").attr("class","lien");
+  const N=g.append("g").selectAll("g").data(noeuds).join("g").attr("class","noeud").on("click",(e,d)=>opts.clic(d));
+  N.append("circle").attr("r",d=>d.r).attr("fill",d=>d.c).attr("stroke","#fff").attr("stroke-width",1.2);
+  N.append("title").text(d=>d.tip);
+  N.filter(d=>d.label).append("text").attr("x",d=>d.r+2).attr("y",3).text(d=>d.label);
+  const annees=noeuds.map(n=>+n.annee).filter(Boolean); const x=d3.scaleLinear().domain([d3.min(annees)||1900,d3.max(annees)||2026]).range([60,W-60]);
+  sim=d3.forceSimulation(noeuds).force("link",d3.forceLink(liens).id(d=>d.id).distance(40).strength(0.25))
+    .force("charge",d3.forceManyBody().strength(opts.charge||-60)).force("collide",d3.forceCollide(d=>d.r+2))
+    .force("y",d3.forceY(H/2).strength(opts.chrono?0.05:0.1));
+  if(opts.chrono){ sim.force("x",d3.forceX(d=>d.annee?x(+d.annee):W/2).strength(0.9));
+    const ax=svg.append("g").attr("transform",`translate(0,${H-24})`).call(d3.axisBottom(x).tickFormat(d3.format("d")).ticks(Math.min(12,W/80)));
+    ax.selectAll("text").attr("fill","currentColor"); ax.attr("color","var(--doux)"); }
+  else sim.force("x",d3.forceX(W/2).strength(0.1));
+  if(!opts.chrono){ sim.on("end",cadrer); setTimeout(cadrer,1800); }
+  N.call(d3.drag().on("start",(e,d)=>{ if(!e.active) sim.alphaTarget(0.2).restart(); d.fx=d.x; d.fy=d.y; })
+    .on("drag",(e,d)=>{ d.fx=e.x; d.fy=e.y; }).on("end",(e,d)=>{ if(!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null; }));
+  sim.on("tick",()=>{ L.attr("x1",d=>d.source.x).attr("y1",d=>d.source.y).attr("x2",d=>d.target.x).attr("y2",d=>d.target.y);
+    N.attr("transform",d=>`translate(${d.x},${d.y})`); });
+  const themes=[...new Set(noeuds.filter(n=>n.theme).map(n=>n.theme))];
+  zone.insertAdjacentHTML("beforeend",`<div class="legende">${themes.map(t=>`<span><i style="background:${coul(t)}"></i>${esc(t)}</span>`).join("")}${opts.legende||""}</div>`); }
+// ----- 2. Carte de ma bibliothèque -----
+let chrono=false;
+function detailArticle(d){
+  const a=ART[d], L=LIB[d]||{};
+  const cite=a.liste.filter(l=>l.k&&libDe(l.k)).map(l=>libDe(l.k)); const citePar=Object.keys(ART).filter(o=>ART[o].liste.some(l=>l.k&&libDe(l.k)===d));
+  const lst=xs=>xs.map(o=>`<div class="ref"><a href="#" data-noeud="${esc(o)}">${esc(nomCourt(o))}</a> — <span class="m">${esc(ART[o].titre)}</span></div>`).join("")||'<div class="m">aucun</div>';
+  $("vue-cote").innerHTML=`<div class="t" style="font-weight:700;font-size:15px">${esc(a.titre)}</div><div class="m">${esc(a.auteurs)} (${a.annee||"?"})${a.revue?" — <i>"+esc(a.revue)+"</i>":""}</div>
+   <div class="m" style="margin:4px 0">${esc(L.theme||"")} ${L.etoiles?"· "+"★".repeat(L.etoiles):""} · cité ${a.cites||0} fois dans le monde</div>
+   <div class="actions">${L.fiche?`<button data-fiche="${L.fiche}">📄 Lire la fiche</button>`:""}${L.pdf?`<a href="${L.pdf}">📕 Ouvrir le PDF</a>`:""}<button data-refs="${esc(d)}">📚 Références (${a.liste.length})</button>${a.liste.length?`<button data-explo="${esc(d)}">🧭 Explorer depuis cet article</button>`:""}</div>
+   <h3 style="font-size:13.5px">Il cite ${cite.length} de tes articles</h3>${lst([...new Set(cite)])}<h3 style="font-size:13.5px">Il est cité par ${citePar.length} de tes articles</h3>${lst(citePar)}`; }
+function ouvrirCarte(){
+  ouvrirVue("🕸️ Carte de ma bibliothèque");
+  $("vue-barre").insertAdjacentHTML("beforeend",`<button id="mode-reseau" class="${chrono?"":"on"}">Réseau</button><button id="mode-chrono" class="${chrono?"on":""}">Chronologie</button>
+    <span class="m">Taille = nombre de tes articles qui le citent · un trait = l'un cite l'autre. Molette : zoom, glisser : déplacer.</span>`);
+  $("mode-reseau").onclick=()=>{chrono=false;ouvrirCarte();}; $("mode-chrono").onclick=()=>{chrono=true;ouvrirCarte();};
+  $("vue-corps").innerHTML='<div id="vue-graphe"></div><div id="vue-cote"><p class="m">Clique sur un point pour voir l\'article, ce qu\'il cite et qui le cite dans ta bibliothèque.</p></div>';
+  const liens=[], degre={};
+  for(const d in ART) for(const l of ART[d].liste){ if(!l.k) continue; const c=libDe(l.k); if(c&&c!==d){ liens.push({source:d,target:c}); degre[c]=(degre[c]||0)+1; } }
+  const noeuds=Object.keys(ART).map(d=>({id:d,annee:ART[d].annee,theme:(LIB[d]||{}).theme,c:coul((LIB[d]||{}).theme),r:5+3*Math.sqrt(degre[d]||0),
+    label:nomCourt(d),tip:`${ART[d].titre}\n${ART[d].auteurs} (${ART[d].annee||"?"})`}));
+  graphe(noeuds,liens,{chrono,charge:-120,clic:n=>detailArticle(n.id)}); }
+// ----- 3. Explorer -----
+let EX={min:2,cacherBib:true,horsZot:false,q:"",depuis:null,seulSel:false};
+function ouvrirExplorer(seulSel){
+  EX.seulSel=!!seulSel; ouvrirVue("🧭 Explorer — les articles cités dans tes bibliographies");
+  const maxNb=Math.max(1,...Object.values(R).map(r=>r.nb||0));
+  $("vue-barre").insertAdjacentHTML("beforeend",`<label>Cités par au moins <select id="ex-min">${[1,2,3,4,5,6,8,10].filter(v=>v<=maxNb).map(v=>`<option ${v===EX.min?"selected":""}>${v}</option>`).join("")}</select> de tes articles</label>
+   <label><input type="checkbox" id="ex-bib" ${EX.cacherBib?"checked":""}> Masquer ce qui est déjà dans ma bibliothèque</label>
+   <label><input type="checkbox" id="ex-zot" ${EX.horsZot?"checked":""}> Seulement ce qui n'est pas dans Zotero</label>
+   <input type="search" id="ex-q" placeholder="Filtrer (titre, auteur, revue)…" value="${esc(EX.q)}">
+   ${EX.depuis?`<button id="ex-tout">Tout ma bibliothèque (au lieu de : ${esc(nomCourt(EX.depuis))})</button>`:""}`);
+  $("ex-min").onchange=e=>{EX.min=+e.target.value;remplir();}; $("ex-bib").onchange=e=>{EX.cacherBib=e.target.checked;remplir();};
+  $("ex-zot").onchange=e=>{EX.horsZot=e.target.checked;remplir();}; $("ex-q").oninput=e=>{EX.q=e.target.value;remplirListe();};
+  if($("ex-tout")) $("ex-tout").onclick=()=>{EX.depuis=null;ouvrirExplorer();};
+  $("vue-corps").innerHTML='<div id="vue-graphe"></div><div id="vue-cote"></div>'; remplir(); }
+function candidats(){
+  let ks=Object.keys(R);
+  if(EX.seulSel) return ks.filter(k=>SEL.has(k));
+  if(EX.depuis) ks=ART[EX.depuis].liste.filter(l=>l.k).map(l=>l.k);
+  return ks.filter(k=>{ const r=R[k]; if(!EX.depuis&&(citants[k]||[]).length<EX.min) return false;
+    if(EX.cacherBib&&libDe(k)) return false; if(EX.horsZot&&r.zot) return false; return true; }); }
+function remplirListe(){
+  const q=EX.q.toLowerCase(); const ks=candidats().filter(k=>{ const r=R[k]; return !q||(r.titre+" "+r.auteurs+" "+r.revue).toLowerCase().includes(q); })
+    .sort((a,b)=>(citants[b]||[]).length-(citants[a]||[]).length||(R[b].cites||0)-(R[a].cites||0));
+  $("vue-cote").innerHTML=`<p class="m">${ks.length} article(s)${EX.seulSel?" dans ta sélection":""}, classés par nombre de tes articles qui les citent. ☆ pour les mettre de côté, puis « Copier les DOI pour Zotero ».</p>`+
+    ks.slice(0,400).map(k=>ligneRef(k)).join("")+(ks.length>400?'<p class="m">… affine les filtres pour voir la suite.</p>':""); majSel(); }
+function remplir(){
+  const ks=candidats().sort((a,b)=>(citants[b]||[]).length-(citants[a]||[]).length).slice(0,350);
+  const ids=new Set(ks); const libs=new Set(); const liens=[];
+  for(const k of ks) for(const d of (citants[k]||[])){ if(EX.depuis&&d!==EX.depuis) continue; libs.add(d); liens.push({source:"L:"+d,target:"R:"+k}); }
+  const noeuds=[...libs].map(d=>({id:"L:"+d,lib:d,annee:ART[d].annee,theme:(LIB[d]||{}).theme,c:coul((LIB[d]||{}).theme),r:6,label:nomCourt(d),tip:ART[d].titre}))
+    .concat(ks.map(k=>{ const r=R[k], n=(citants[k]||[]).length, dl=libDe(k);
+      return {id:"R:"+k,k,annee:r.annee,c:dl?"#2e7d32":(SEL.has(k)?"#e67e22":"#9aa3b2"),r:3+2.2*Math.sqrt(n),label:n>=Math.max(3,EX.min+1)?((r.auteurs||"").split(",")[0]+" "+(r.annee||"")):"",tip:`${r.titre}\n${r.auteurs} (${r.annee||"?"})\ncité par ${n} de tes articles`}; }));
+  graphe(noeuds,liens.filter(l=>ids.has(l.target.slice(2))),{chrono:false,charge:-35,clic:n=>{ if(n.lib) ouvrirRefs(n.lib); else { const el=document.querySelector(`#vue-cote [data-sel="${CSS.escape(n.k)}"],#vue-cote [data-cit="${CSS.escape(n.k)}"]`); EX.q=""; if(el) el.closest(".ref").scrollIntoView({block:"center"}); else { $("vue-cote").innerHTML=ligneRef(n.k)+$("vue-cote").innerHTML; majSel(); } } },
+    legende:'<span><i style="background:#9aa3b2"></i>pas dans ta bibliothèque</span><span><i style="background:#e67e22"></i>sélectionné</span><span><i style="background:#2e7d32"></i>déjà dans ta bibliothèque</span>'});
+  remplirListe(); }
+// ----- 4. Graphiques (inspirés de Research Rabbit) : axes, taille, couleur et échelles au choix -----
+const GDEF={niveau:"articles",donnees:"bib",type:"points",x:"annee",y:"mescit",taille:"cites",couleur:"theme",logx:false,logy:false,liens:true,minNb:2,etiquettes:15,q:""};
+let G=Object.assign({},GDEF); try{Object.assign(G,JSON.parse(localStorage.getItem("graphiques")||"{}"))}catch(e){}
+const sauverG=()=>{ try{localStorage.setItem("graphiques",JSON.stringify(G))}catch(e){} };
+const AN=new Date().getFullYear();
+const MESURES={
+  annee:{lab:"Année de publication",labAgg:"Année moyenne"},
+  cites:{lab:"Citations dans le monde",labAgg:"Citations dans le monde (total)"},
+  citan:{lab:"Citations par an",labAgg:"Citations par an (total)"},
+  mescit:{lab:"Cité par mes articles",labAgg:"Cité par mes articles (total)"},
+  pubs:{lab:"Nombre de publications",labAgg:"Nombre de publications",agg:true},
+  nbrefs:{lab:"Nombre de références (ma biblio.)",art:true},
+  etoiles:{lab:"Pertinence pour mon projet (étoiles)",art:true}};
+const degreLib={}; for(const d in ART) for(const l of ART[d].liste){ if(!l.k) continue; const c=libDe(l.k); if(c&&c!==d) degreLib[c]=(degreLib[c]||0)+1; }
+const autDe=(aut,court)=>(aut&&aut.length?aut:(court||"").replace(" et al.","").split(", ").filter(Boolean));
+function articlesG(){
+  const out=[];
+  if(G.donnees!=="ext") for(const d in ART){ const a=ART[d], L=LIB[d]||{};
+    out.push({id:"L:"+d,doi:d,lib:true,titre:a.titre,annee:+a.annee||null,cites:a.cites||0,mescit:degreLib[d]||0,nbrefs:a.liste.length,
+      etoiles:L.etoiles||0,theme:L.theme||"",statut:"bib",revue:a.revue||"",aut:autDe(a.aut,a.auteurs),court:nomCourt(d)}); }
+  if(G.donnees!=="bib") for(const k in R){ const r=R[k], n=(citants[k]||[]).length; if(n<G.minNb||libDe(k)) continue;
+    out.push({id:"R:"+k,k,lib:false,titre:r.titre,annee:+r.annee||null,cites:r.cites||0,mescit:n,nbrefs:null,etoiles:null,theme:"",
+      statut:r.zot?"zot":"ext",revue:r.revue||"",aut:autDe(r.aut,r.auteurs),court:((r.auteurs||"").split(",")[0]+" "+(r.annee||"")).trim()}); }
+  for(const o of out){ o.citan=o.annee?o.cites/Math.max(1,AN-o.annee+1):0; o.pubs=1; }
+  return out; }
+function agreger(arts, cle){
+  const m=new Map();
+  for(const a of arts) for(const nom of (cle==="aut"?a.aut:[a.revue]).filter(Boolean)){
+    let g=m.get(nom); if(!g){ g={id:(cle==="aut"?"A:":"V:")+nom,nom,titre:nom,court:nom,arts:[],cites:0,citan:0,mescit:0,pubs:0,sa:0,na:0,bib:0,zot:0,themes:{}}; m.set(nom,g); }
+    g.arts.push(a); g.pubs++; g.cites+=a.cites; g.citan+=a.citan; g.mescit+=a.mescit; if(a.annee){g.sa+=a.annee;g.na++;}
+    if(a.statut==="bib") g.bib++; if(a.statut==="zot") g.zot++; if(a.theme) g.themes[a.theme]=(g.themes[a.theme]||0)+1; }
+  return [...m.values()].map(g=>({...g,annee:g.na?Math.round(g.sa/g.na):null,theme:Object.entries(g.themes).sort((a,b)=>b[1]-a[1])[0]?.[0]||"",
+    statut:g.bib?"bib":g.zot?"zot":"ext"})).filter(g=>cle!=="aut"||g.pubs>=(G.donnees==="bib"?1:2)); }
+function elementsG(){ const arts=articlesG(); if(G.niveau==="articles") return arts; return agreger(arts,G.niveau==="auteurs"?"aut":"revue"); }
+const COUL_STATUT={bib:"#2e7d32",zot:"#1f78b4",ext:"#9aa3b2"};
+function couleurDe(o){ if(G.couleur==="statut") return COUL_STATUT[o.statut]; if(G.couleur==="decennie"){ if(!o.annee) return "#bbb"; return d3.interpolateViridis(Math.max(0,Math.min(1,(o.annee-1960)/(AN-1960)))); }
+  return o.theme?coul(o.theme):COUL_STATUT[o.statut]; }
+const PRESETS=[
+  ["Auteurs les plus publiés × les plus cités",{niveau:"auteurs",type:"points",x:"pubs",y:"cites",logy:true,logx:false,taille:"mescit",couleur:"statut",donnees:"tout"}],
+  ["Chronologie de ma bibliothèque",{niveau:"articles",type:"points",x:"annee",y:"mescit",logy:false,taille:"cites",couleur:"theme",donnees:"bib",liens:true}],
+  ["Influence : monde × ma bibliothèque",{niveau:"articles",type:"points",x:"cites",y:"mescit",logx:true,logy:false,taille:"citan",couleur:"statut",donnees:"tout"}],
+  ["Classiques à lire (pas encore chez moi)",{niveau:"articles",type:"points",x:"annee",y:"mescit",logy:false,taille:"cites",couleur:"statut",donnees:"ext",minNb:2}],
+  ["Revues les plus présentes",{niveau:"revues",type:"points",x:"pubs",y:"cites",logy:true,taille:"mescit",couleur:"statut",donnees:"tout"}],
+  ["Réseau de ma bibliothèque",{niveau:"articles",type:"reseau",donnees:"bib",couleur:"theme",taille:"mescit"}]];
+function ouvrirGraphiques(){
+  ouvrirVue("📊 Graphiques");
+  const opt=(id,vals,cur)=>`<select id="${id}">${vals.map(([v,l])=>`<option value="${v}" ${v===cur?"selected":""}>${l}</option>`).join("")}</select>`;
+  const mes=Object.entries(MESURES).filter(([k,m])=>G.niveau==="articles"?!m.agg:!m.art).map(([k,m])=>[k,G.niveau==="articles"?m.lab:(m.labAgg||m.lab)]);
+  if(!mes.some(m=>m[0]===G.x)) G.x=mes[0][0]; if(!mes.some(m=>m[0]===G.y)) G.y="cites";
+  $("vue-barre").insertAdjacentHTML("beforeend",`
+   <label>Préréglage ${opt("g-preset",[["","— choisir —"],...PRESETS.map((p,i)=>[String(i),p[0]])],"")}</label>
+   <label>Voir ${opt("g-niveau",[["articles","les articles"],["auteurs","les auteurs"],["revues","les revues"]],G.niveau)}</label>
+   <label>de ${opt("g-donnees",[["bib","ma bibliothèque"],["ext","leurs références (hors biblio.)"],["tout","les deux"]],G.donnees)}</label>
+   ${G.donnees!=="bib"?`<label>références citées par ≥ ${opt("g-min",[1,2,3,4,5,8].map(v=>[String(v),String(v)]),String(G.minNb))} de mes articles</label>`:""}
+   <label>${opt("g-type",[["points","Graphique à axes"],["reseau","Réseau"]],G.type)}</label>
+   ${G.type==="points"?`<label>X ${opt("g-x",mes,G.x)}</label><label><input type="checkbox" id="g-logx" ${G.logx?"checked":""}> log</label>
+   <label>Y ${opt("g-y",mes,G.y)}</label><label><input type="checkbox" id="g-logy" ${G.logy?"checked":""}> log</label>`:""}
+   <label>Taille ${opt("g-taille",[["fixe","identique"],...mes.filter(m=>m[0]!=="annee")],G.taille)}</label>
+   <label>Couleur ${opt("g-couleur",[["theme","thème"],["statut","chez moi / Zotero / ailleurs"],["decennie","décennie"]],G.couleur)}</label>
+   ${G.type==="points"&&G.niveau==="articles"?`<label><input type="checkbox" id="g-liens" ${G.liens?"checked":""}> liens de citation</label>`:""}
+   <label>Noms ${opt("g-etiq",[["0","aucun"],["10","10 plus gros"],["15","15"],["30","30"],["60","60"]],String(G.etiquettes))}</label>
+   <input type="search" id="g-q" placeholder="Surligner (titre, auteur)…" value="${esc(G.q)}">`);
+  const ch=(id,f)=>{ const el=$(id); if(el) el.onchange=e=>{ f(e.target); sauverG(); ouvrirGraphiques(); }; };
+  ch("g-preset",t=>{ if(t.value!=="") Object.assign(G,PRESETS[+t.value][1]); });
+  ch("g-niveau",t=>G.niveau=t.value); ch("g-donnees",t=>G.donnees=t.value); ch("g-min",t=>G.minNb=+t.value); ch("g-type",t=>G.type=t.value);
+  ch("g-x",t=>G.x=t.value); ch("g-y",t=>G.y=t.value); ch("g-logx",t=>G.logx=t.checked); ch("g-logy",t=>G.logy=t.checked);
+  ch("g-taille",t=>G.taille=t.value); ch("g-couleur",t=>G.couleur=t.value); ch("g-liens",t=>G.liens=t.checked); ch("g-etiq",t=>G.etiquettes=+t.value);
+  $("g-q").oninput=e=>{ G.q=e.target.value; sauverG(); surligner(); };
+  $("vue-corps").innerHTML='<div id="vue-graphe"></div><div id="vue-cote"><p class="m">Survole un point pour son nom, clique pour le détail. Molette : zoom (les axes suivent), glisser : déplacer. Les réglages sont gardés d\'une fois sur l\'autre.</p></div>';
+  const els=elementsG(); $("vue-cote").insertAdjacentHTML("afterbegin",`<p class="m"><b>${els.length}</b> ${G.niveau==="articles"?"articles":G.niveau} affichés.</p>`);
+  if(G.type==="reseau") reseauG(els); else pointsG(els); }
+function rayon(o, max){ if(G.taille==="fixe") return 5; const v=o[G.taille]||0; return 3+13*Math.sqrt(v/(max||1)); }
+function surligner(){ const q=G.q.trim().toLowerCase(); d3.selectAll("#vue-graphe .pt").attr("opacity",d=>!q||(d.titre+" "+(d.aut||[]).join(" ")+" "+(d.court||"")).toLowerCase().includes(q)?1:0.12); }
+function pointsG(els){
+  const zone=$("vue-graphe"); zone.innerHTML=""; const W=zone.clientWidth, H=zone.clientHeight, m={l:64,r:110,t:16,b:46};
+  const val=(o,k)=>o[k]; const ok=els.filter(o=>val(o,G.x)!=null&&val(o,G.y)!=null&&(!G.logx||val(o,G.x)>0)&&(!G.logy||val(o,G.y)>0));
+  const echelle=(k,log,range)=>{ const vs=ok.map(o=>val(o,k)); let lo=d3.min(vs), hi=d3.max(vs); if(lo===hi){lo=lo-1;hi=hi+1;}
+    return (log?d3.scaleLog().domain([Math.max(lo,0.8),hi*1.15]):d3.scaleLinear().domain([k==="annee"?lo-1:Math.min(0,lo),hi+(hi-lo)*0.06])).range(range); };
+  const x0=echelle(G.x,G.logx,[m.l,W-m.r]), y0=echelle(G.y,G.logy,[H-m.b,m.t]); let x=x0, y=y0;
+  const entier=k=>["mescit","pubs","nbrefs","etoiles"].includes(k);
+  const jit=(id,k)=>{ if(!entier(k)) return 0; let h=0; for(const c of id) h=(h*31+c.charCodeAt(0))|0; return ((h%1000)/1000-0.5)*0.5; };
+  const px=o=>x(val(o,G.x)+(G.logx?0:jit(o.id,G.x))), py=o=>y(val(o,G.y)+(G.logy?0:jit(o.id+"y",G.y)));
+  const maxT=d3.max(ok,o=>o[G.taille]||0);
+  const svg=d3.select(zone).append("svg"); svg.append("defs").append("clipPath").attr("id","g-clip").append("rect").attr("x",m.l).attr("y",m.t).attr("width",W-m.l-m.r).attr("height",H-m.t-m.b);
+  const gx=svg.append("g").attr("transform",`translate(0,${H-m.b})`), gy=svg.append("g").attr("transform",`translate(${m.l},0)`);
+  const fmt=k=>k==="annee"?d3.format("d"):d3.format("~s");
+  const axes=()=>{ gx.call(d3.axisBottom(x).ticks(Math.min(10,W/90),fmt(G.x))); gy.call(d3.axisLeft(y).ticks(8,fmt(G.y))); [gx,gy].forEach(a=>a.attr("color","var(--doux)")); };
+  const lab=k=>G.niveau==="articles"?MESURES[k].lab:(MESURES[k].labAgg||MESURES[k].lab);
+  svg.append("text").attr("x",(W+m.l)/2).attr("y",H-8).attr("text-anchor","middle").attr("fill","var(--texte)").attr("font-size",12).text(lab(G.x)+(G.logx?" (échelle log)":""));
+  svg.append("text").attr("transform",`translate(14,${(H-m.b+m.t)/2}) rotate(-90)`).attr("text-anchor","middle").attr("fill","var(--texte)").attr("font-size",12).text(lab(G.y)+(G.logy?" (échelle log)":""));
+  const plot=svg.append("g").attr("clip-path","url(#g-clip)");
+  const parId=new Map(ok.map(o=>[o.id,o]));
+  let liens=[];
+  if(G.liens&&G.niveau==="articles") for(const o of ok){ if(!o.lib) continue; for(const l of ART[o.doi].liste){ if(!l.k) continue; const c=libDe(l.k);
+      const cible=c?parId.get("L:"+c):parId.get("R:"+l.k); if(cible&&cible!==o) liens.push([o,cible]); } }
+  const L=plot.append("g").selectAll("line").data(liens).join("line").attr("class","lien");
+  const tri=[...ok].sort((a,b)=>rayon(b,maxT)-rayon(a,maxT));
+  const P=plot.append("g").selectAll("circle").data(tri).join("circle").attr("class","pt noeud").attr("r",o=>rayon(o,maxT))
+    .attr("fill",couleurDe).attr("fill-opacity",0.85).attr("stroke","#fff").attr("stroke-width",0.8).on("click",(e,o)=>detailG(o));
+  P.append("title").text(o=>`${o.titre}${o.aut&&G.niveau==="articles"?"\n"+o.aut.slice(0,4).join(", "):""}\n${lab(G.x)} : ${d3.format(",.4~")(val(o,G.x))} · ${lab(G.y)} : ${d3.format(",.4~")(val(o,G.y))}`);
+  const T=plot.append("g").selectAll("text").data(tri.slice(0,G.etiquettes)).join("text").attr("font-size",10.5).attr("fill","var(--texte)")
+    .attr("paint-order","stroke").attr("stroke","var(--bg)").attr("stroke-width",3).text(o=>G.niveau==="articles"?o.court:o.nom.slice(0,34));
+  const dessiner=()=>{ axes(); P.attr("cx",px).attr("cy",py); T.attr("x",o=>px(o)+rayon(o,maxT)+2).attr("y",o=>py(o)+3);
+    L.attr("x1",l=>px(l[0])).attr("y1",l=>py(l[0])).attr("x2",l=>px(l[1])).attr("y2",l=>py(l[1])); };
+  svg.call(d3.zoom().scaleExtent([0.5,40]).extent([[m.l,m.t],[W-m.r,H-m.b]]).translateExtent([[-W,-H],[2*W,2*H]])
+    .on("zoom",e=>{ x=e.transform.rescaleX(x0); y=e.transform.rescaleY(y0); dessiner(); }));
+  dessiner(); surligner();
+  const themes=[...new Set(ok.map(o=>o.theme).filter(Boolean))];
+  $("vue-cote").insertAdjacentHTML("afterbegin",`<div class="legende" style="position:static;opacity:1;max-width:none;margin-bottom:10px">${G.couleur==="statut"?
+    '<span><i style="background:#2e7d32"></i>dans ma bibliothèque</span><span><i style="background:#1f78b4"></i>dans Zotero</span><span><i style="background:#9aa3b2"></i>ailleurs</span>':
+    G.couleur==="decennie"?'<span>couleur : de 1960 (violet) à aujourd\'hui (jaune)</span>':themes.map(t=>`<span><i style="background:${coul(t)}"></i>${esc(t)}</span>`).join("")+(ok.some(o=>!o.theme)?'<span><i style="background:#9aa3b2"></i>hors bibliothèque</span>':"")}
+    <span style="color:var(--doux)">· taille : ${G.taille==="fixe"?"identique":esc(lab(G.taille))}</span></div>`);
+  if(ok.length<els.length) $("vue-cote").insertAdjacentHTML("afterbegin",`<p class="m">${els.length-ok.length} élément(s) sans valeur pour ces axes ne sont pas affichés.</p>`); }
+function reseauG(els){
+  const ids=new Set(els.map(o=>o.id)); const liens=[];
+  if(G.niveau==="articles"){ for(const o of els){ if(!o.lib) continue; for(const l of ART[o.doi].liste){ if(!l.k) continue; const c=libDe(l.k);
+      const t=c?"L:"+c:"R:"+l.k; if(ids.has(t)&&t!==o.id) liens.push({source:o.id,target:t}); } } }
+  else { const co=new Map(); for(const a of articlesG()){ const noms=(G.niveau==="auteurs"?a.aut:[a.revue]).filter(n=>ids.has((G.niveau==="auteurs"?"A:":"V:")+n));
+      for(let i=0;i<noms.length;i++) for(let j=i+1;j<noms.length;j++){ const kk=[noms[i],noms[j]].sort().join("|"); co.set(kk,(co.get(kk)||0)+1); } }
+    for(const [kk,n] of co){ const [a,b]=kk.split("|"); const p=G.niveau==="auteurs"?"A:":"V:"; liens.push({source:p+a,target:p+b,n}); } }
+  const maxT=d3.max(els,o=>o[G.taille]||0);
+  const tri=[...els].sort((a,b)=>(b[G.taille]||0)-(a[G.taille]||0)); const etiq=new Set(tri.slice(0,G.etiquettes).map(o=>o.id));
+  graphe(els.map(o=>({...o,c:couleurDe(o),r:rayon(o,maxT),label:etiq.has(o.id)?(G.niveau==="articles"?o.court:o.nom.slice(0,30)):"",tip:o.titre})),liens,
+    {chrono:false,charge:G.niveau==="articles"?-90:-40,clic:n=>detailG(els.find(o=>o.id===n.id))});
+  d3.selectAll("#vue-graphe .noeud circle").classed("pt",true); }
+function detailG(o){
+  if(!o) return;
+  if(o.lib){ detailArticle(o.doi); return; }
+  if(o.k){ $("vue-cote").innerHTML=ligneRef(o.k); majSel(); return; }
+  const arts=[...o.arts].sort((a,b)=>b.mescit-a.mescit||b.cites-a.cites);
+  $("vue-cote").innerHTML=`<div class="t" style="font-weight:700;font-size:15px">${esc(o.nom)}</div>
+   <div class="m">${o.pubs} publication(s) dans ces données · ${o.bib} dans ma bibliothèque · ${o.cites} citations dans le monde · cité ${o.mescit} fois par mes articles</div>`+
+   arts.map(a=>a.lib?`<div class="ref"><div class="t">${esc(a.titre)}</div><div class="m">${a.annee||""} · <span class="b b-bib">Dans ta bibliothèque</span></div><div class="act"><button data-refs="${esc(a.doi)}">📚 Références</button>${(LIB[a.doi]||{}).fiche?`<button data-fiche="${LIB[a.doi].fiche}">📄 Fiche</button>`:""}</div></div>`:ligneRef(a.k)).join("");
+  majSel(); }
+
+// ----- navigation et clics -----
+function majNav(v){ const actif=v||($("vue").classList.contains("ouvert")?(document.querySelector("#vue-barre h2")||{}).textContent:""); document.querySelectorAll("#nav-vues button").forEach(b=>b.classList.toggle("on",
+  v==="recherche"?b.dataset.v==="recherche":!!actif&&((b.dataset.v==="carte"&&/Graphiques|Carte/.test(actif))||(b.dataset.v==="explorer"&&/Explorer/.test(actif))))); }
+const nav=document.createElement("div"); nav.id="nav-vues";
+nav.innerHTML='<button data-v="recherche" class="on">🔎 Recherche</button><button data-v="carte">📊 Graphiques</button><button data-v="explorer">🧭 Explorer</button>';
+document.getElementById("stats").after(nav);
+nav.onclick=e=>{ const b=e.target.closest("button"); if(!b) return; if(b.dataset.v==="recherche") fermerVue(); if(b.dataset.v==="carte") ouvrirGraphiques(); if(b.dataset.v==="explorer"){EX.depuis=null;ouvrirExplorer();} };
+document.addEventListener("click",e=>{
+  const r=e.target.closest("[data-refs]"); if(r){ e.preventDefault(); ouvrirRefs(r.dataset.refs); return; }
+  const s=e.target.closest("[data-sel]"); if(s){ const k=s.dataset.sel; SEL.has(k)?SEL.delete(k):SEL.add(k); majSel(); return; }
+  const x=e.target.closest("[data-explo]"); if(x){ EX.depuis=x.dataset.explo; ouvrirExplorer(); return; }
+  const n=e.target.closest("[data-noeud]"); if(n){ e.preventDefault(); detailArticle(n.dataset.noeud); return; }
+  const c=e.target.closest("[data-cit]"); if(c){ const k=c.dataset.cit; const box=c.closest(".ref"); if(box.querySelector(".qui")) return;
+    box.insertAdjacentHTML("beforeend",`<div class="qui m">Citée par : ${(citants[k]||[]).map(d=>`<a href="#" data-refs="${esc(d)}">${esc(nomCourt(d))}</a>`).join(", ")}</div>`); return; }
+  const f=e.target.closest("#vue [data-fiche]"); if(f){ const fi=F[f.dataset.fiche]; if(fi){ document.getElementById("fiche").innerHTML=md(fi.texte)+boutons({pdf:fi.pdf,zotero:fi.zotero,doi:fi.doi});
+    document.getElementById("tiroir").classList.add("ouvert"); } }
+});
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&$("vue").classList.contains("ouvert")&&!document.getElementById("tiroir").classList.contains("ouvert")&&!(document.getElementById("lecteur")||{}).classList?.contains("ouvert")){
+  const b=$("tr-bulle"); if(b&&b.style.display==="block") return; fermerVue(); } });
+// bouton « Références » sur chaque carte de résultat et dans les fiches
+const obsRes=new MutationObserver(()=>{ document.querySelectorAll(".actions").forEach(act=>{ if(act.querySelector("[data-refs]")) return;
+  const doiA=[...act.querySelectorAll('a[href^="https://doi.org/"]')].map(a=>decodeURIComponent(a.getAttribute("href").slice(16)).toLowerCase())[0];
+  if(doiA&&ART[doiA]) act.insertAdjacentHTML("beforeend",`<button data-refs="${esc(doiA)}">📚 Références (${ART[doiA].liste.length})</button>`); }); });
+obsRes.observe(document.body,{childList:true,subtree:true});
+majSel();
+})();
+</script>
+<!-- ===================== Liseuse PDF intégrée (PDF.js) ===================== -->
+<style>
+#lecteur{position:fixed;inset:0;z-index:40;background:#3b3f46;display:none;flex-direction:column}
+#lecteur.ouvert{display:flex}
+#lc-barre{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;background:var(--carte);color:var(--texte);border-bottom:1px solid var(--ligne)}
+#lc-barre button,#lc-barre a{font-size:13px;border:1px solid var(--ligne);border-radius:8px;padding:4px 10px;background:var(--carte);color:var(--accent);cursor:pointer;text-decoration:none}
+#lc-titre{flex:1;min-width:160px;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lc-num{width:52px;font-size:13px;padding:3px 6px;border:1px solid var(--ligne);border-radius:6px;background:var(--bg);color:var(--texte);text-align:center}
+#lc-astuce{font-size:12px;color:var(--doux)}
+#lc-pages{flex:1;overflow:auto;padding:16px 0}
+.lc-page{position:relative;margin:0 auto 14px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.lc-page canvas{position:absolute;inset:0;width:100%;height:100%}
+.textLayer{position:absolute;text-align:initial;inset:0;overflow:hidden;opacity:1;line-height:1;-webkit-text-size-adjust:none;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;z-index:2}
+.textLayer span,.textLayer br{color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0% 0%}
+.textLayer ::selection{background:rgba(30,90,200,.35)}
+.textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:-1;cursor:default;user-select:none}
+#lc-msg{color:#eee;text-align:center;padding:40px 16px;font-size:15px}
+#bandeau-local{background:#fde9c9;color:#5a3a00;font-size:13px;padding:8px 16px;text-align:center}
+</style>
+<div id="lecteur" role="dialog" aria-label="Lecture du PDF">
+  <div id="lc-barre">
+    <button id="lc-fermer">← Retour</button>
+    <span id="lc-titre"></span>
+    <button id="lc-prec" title="Page précédente">‹</button><input id="lc-num" type="number" min="1" value="1"><span id="lc-total"></span><button id="lc-suiv" title="Page suivante">›</button>
+    <button id="lc-moins" title="Réduire">−</button><button id="lc-plus" title="Agrandir">+</button>
+    <a id="lc-ext" target="_blank" title="Ouvrir le PDF dans un onglet à part">↗</a>
+    <span id="lc-astuce">Surligne puis clic droit → Traduire</span>
+  </div>
+  <div id="lc-pages"></div>
+</div>
+<script src="scripts/vendor/pdf.min.js"></script>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const servi = location.protocol.startsWith("http") && window.pdfjsLib;
+if(!servi){ const b=document.createElement("div"); b.id="bandeau-local";
+  b.textContent="Pour lire les PDF ici et les traduire d'un clic droit, ouvre la bibliothèque avec « Ouvrir ma bibliothèque » (double-clic, à la racine du dossier).";
+  document.body.prepend(b); return; }
+pdfjsLib.GlobalWorkerOptions.workerSrc="scripts/vendor/pdf.worker.min.js";
+let doc=null, echelle=1, tailles=[], obs=null, jeton=0;
+const conteneur=$("lc-pages");
+function pageCourante(){ const ps=[...conteneur.children]; const mid=conteneur.scrollTop+conteneur.clientHeight/3;
+  for(const p of ps){ if(p.offsetTop+p.offsetHeight>mid) return +p.dataset.n; } return ps.length; }
+async function rendre(div){ if(div.dataset.fait) return; div.dataset.fait="1"; const n=+div.dataset.n, j=jeton;
+  const page=await doc.getPage(n); if(j!==jeton) return;
+  const vp=page.getViewport({scale:echelle}); const dpr=Math.min(window.devicePixelRatio||1,2);
+  const c=document.createElement("canvas"); c.width=Math.floor(vp.width*dpr); c.height=Math.floor(vp.height*dpr); div.appendChild(c);
+  await page.render({canvasContext:c.getContext("2d"),viewport:vp,transform:dpr!==1?[dpr,0,0,dpr,0,0]:null}).promise;
+  if(j!==jeton) return;
+  const tl=document.createElement("div"); tl.className="textLayer"; div.appendChild(tl);
+  await pdfjsLib.renderTextLayer({textContentSource:page.streamTextContent(),container:tl,viewport:vp}).promise;
+  const fin=document.createElement("div"); fin.className="endOfContent"; tl.appendChild(fin); }
+function construire(versPage){ jeton++; conteneur.innerHTML=""; if(obs) obs.disconnect();
+  obs=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting) rendre(e.target); }),{root:conteneur,rootMargin:"900px 0px"});
+  tailles.forEach((t,i)=>{ const d=document.createElement("div"); d.className="lc-page"; d.dataset.n=i+1;
+    d.style.width=Math.floor(t.w*echelle)+"px"; d.style.height=Math.floor(t.h*echelle)+"px"; d.style.setProperty("--scale-factor",echelle);
+    conteneur.appendChild(d); obs.observe(d); });
+  if(versPage) aller(versPage); }
+function aller(n){ n=Math.max(1,Math.min(tailles.length,n|0)); const d=conteneur.children[n-1]; if(d) conteneur.scrollTop=d.offsetTop-8; $("lc-num").value=n; }
+async function ouvrir(url, page, titre){
+  $("lecteur").classList.add("ouvert"); document.body.style.overflow="hidden";
+  $("lc-titre").textContent=titre||decodeURIComponent(url.split("/").pop()); $("lc-ext").href=url+(page?"#page="+page:"");
+  conteneur.innerHTML='<div id="lc-msg">Ouverture du PDF…</div>';
+  try{ doc=await pdfjsLib.getDocument({url}).promise; }catch(e){ conteneur.innerHTML='<div id="lc-msg">Ce PDF ne s\'ouvre pas (fichier déplacé ou abîmé). Essaie le bouton ↗ pour l\'ouvrir dans un onglet.</div>'; return; }
+  tailles=[]; for(let i=1;i<=doc.numPages;i++){ const v=(await doc.getPage(i)).getViewport({scale:1}); tailles.push({w:v.width,h:v.height}); }
+  $("lc-total").textContent="/ "+doc.numPages; $("lc-num").max=doc.numPages;
+  echelle=Math.min(2.2,Math.max(0.6,(conteneur.clientWidth-40)/tailles[0].w)); construire(page||1); }
+function fermer(){ $("lecteur").classList.remove("ouvert"); document.body.style.overflow=""; jeton++; if(obs) obs.disconnect(); conteneur.innerHTML=""; if(doc){doc.destroy(); doc=null;} }
+function zoom(f){ const p=pageCourante(); echelle=Math.min(4,Math.max(0.4,echelle*f)); construire(p); }
+$("lc-fermer").onclick=fermer; $("lc-plus").onclick=()=>zoom(1.15); $("lc-moins").onclick=()=>zoom(1/1.15);
+$("lc-prec").onclick=()=>aller(pageCourante()-1); $("lc-suiv").onclick=()=>aller(pageCourante()+1);
+$("lc-num").onchange=()=>aller(+$("lc-num").value);
+conteneur.addEventListener("scroll",()=>{ if(document.activeElement!==$("lc-num")) $("lc-num").value=pageCourante(); },{passive:true});
+document.addEventListener("keydown",e=>{ if(!$("lecteur").classList.contains("ouvert")) return;
+  if(e.key==="Escape"){ const b=$("tr-bulle"),m=$("tr-menu"); if((b&&b.style.display==="block")||(m&&m.style.display==="block")) return; e.stopImmediatePropagation(); fermer(); } },true);
+// Tous les liens vers un PDF de la bibliothèque s'ouvrent dans la liseuse
+document.addEventListener("click",e=>{ const a=e.target.closest("a[href]"); if(!a||a.id==="lc-ext") return;
+  const h=a.getAttribute("href"); if(!/\.pdf(#|$)/i.test(h)||/^https?:/i.test(h)) return;
+  e.preventDefault(); const [url,frag]=h.split("#"); const pg=frag&&/page=(\d+)/.exec(frag);
+  const carte=a.closest(".res"); const titre=carte&&carte.querySelector("h3")?carte.querySelector("h3").textContent:((document.querySelector("#fiche h1")||{}).textContent||"");
+  if(a.closest("#tiroir")) document.getElementById("tiroir").classList.remove("ouvert");
+  ouvrir(url, pg?+pg[1]:null, titre.trim()); });
+})();
+</script>
+<!-- ===================== Mes lectures (suivi « lu » + mes 3 lignes) ===================== -->
+<style>
+#ml-fond{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto}
+#ml-fond.ouvert{display:flex}
+#ml-boite{background:var(--carte);color:var(--texte);border:1px solid var(--ligne);border-radius:14px;max-width:860px;width:100%;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+#ml-boite h2{margin:0 0 6px;font-size:19px}
+#ml-boite .barre{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 12px}
+#ml-boite button,.ml-btn{font-size:13px;border:1px solid var(--ligne);border-radius:8px;padding:4px 10px;background:var(--carte);color:var(--accent);cursor:pointer}
+#ml-boite button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.ml-prog{height:10px;border-radius:99px;background:var(--ligne);overflow:hidden;flex:1;min-width:120px}
+.ml-prog div{height:100%;background:var(--ok)}
+.ml-art{border-top:1px solid var(--ligne);padding:8px 0}
+.ml-art .t{font-weight:600}
+.ml-art .m{color:var(--doux);font-size:13px}
+.ml-art .n{white-space:pre-wrap;font-size:14px;background:var(--accent2);border-radius:8px;padding:6px 10px;margin-top:4px}
+#ml-boite textarea{width:100%;min-height:150px;font:14px/1.5 system-ui,sans-serif;border:1px solid var(--ligne);border-radius:8px;padding:8px;background:var(--bg);color:var(--texte);box-sizing:border-box}
+.ml-lu{color:var(--ok)!important;border-color:var(--ok)!important}
+.ml-wl{color:#c46a00!important;border-color:#e08a1e!important}
+#ml-etat{font-size:12px;color:var(--doux)}
+</style>
+<div id="ml-fond" role="dialog" aria-modal="true" aria-label="Mes lectures"><div id="ml-boite"></div></div>
+<script>
+(()=>{
+const KEY="mes_lectures", SERVEUR=location.protocol.startsWith("http");
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const FICHES={}; (D.fiches||[]).forEach(f=>{ if(f.doi) FICHES[f.doi.toLowerCase()]=f; });
+let L={}, etat="";
+try{ L=JSON.parse(localStorage.getItem(KEY)||"{}"); }catch(e){}
+function fusion(a,b){ const r=Object.assign({},a); for(const k in b){ if(!r[k]||(b[k].maj||"")>=(r[k].maj||"")) r[k]=b[k]; } return r; }
+async function charger(){ if(!SERVEUR){ etat="Ouvre la page par « Ouvrir ma bibliothèque » pour que tes lectures soient enregistrées dans ton dossier."; majBoutons(); return; }
+  try{ const r=await fetch("/api/lectures",{cache:"no-store"}); if(r.ok){ L=fusion(L,await r.json()); etat=(D.P||{}).zotero?"Enregistré dans ton dossier et relié à Zotero (« Lu », « Wishlist », « Mes 3 lignes »).":"Enregistré dans ton dossier."; } }catch(e){ etat="Serveur injoignable : enregistré seulement dans ce navigateur."; }
+  majBoutons(); }
+let tempo; function sauver(){ try{ localStorage.setItem(KEY,JSON.stringify(L)); }catch(e){}
+  if(!SERVEUR) return; clearTimeout(tempo); tempo=setTimeout(async()=>{ try{ const r=await fetch("/api/lectures",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(L)});
+    etat=r.ok?((D.P||{}).zotero?"Enregistré dans ton dossier et relié à Zotero.":"Enregistré dans ton dossier."):"Erreur d'enregistrement : réessaie."; toast(r.ok?"✓ Enregistré":"⚠ Non enregistré : réessaie"); }catch(e){ etat="Serveur injoignable : enregistré seulement dans ce navigateur."; toast("⚠ Enregistré seulement dans ce navigateur"); }
+    const el=document.getElementById("ml-etat"); if(el) el.textContent=etat; },300); }
+const auj=()=>new Date().toISOString().slice(0,10);
+function titreDe(doi){ const f=FICHES[doi]; return f?f.titre:((L[doi]||{}).titre||doi); }
+function basculerWl(doi){ const e=L[doi]||{}; e.wishlist=!e.wishlist; e.titre=titreDe(doi); e.maj=new Date().toISOString(); L[doi]=e; sauver(); majBoutons(); if($f().classList.contains("ouvert")&&!document.getElementById("ml-texte")) liste(); }
+function basculerLu(doi){ const e=L[doi]||{}; e.lu=!e.lu; e.date=e.lu?auj():""; e.titre=titreDe(doi); e.maj=new Date().toISOString(); L[doi]=e; sauver(); majBoutons(); if($f().classList.contains("ouvert")&&!document.getElementById("ml-texte")) liste(); }
+const $f=()=>document.getElementById("ml-fond"), $b=()=>document.getElementById("ml-boite");
+function fermerSans(){ $f().classList.remove("ouvert"); }
+function fermer(){ const t=document.getElementById("ml-texte"); // une note en cours n'est jamais perdue
+  if(t&&$f().classList.contains("ouvert")&&t.value.trim()!==(t.defaultValue||"").trim()){ document.getElementById("ml-ok").click(); return; }
+  fermerSans(); }
+function notes(doi){ const e=L[doi]||{}; $b().innerHTML=`<h2>✎ Mes 3 lignes</h2><div class="m" style="color:var(--doux);font-size:13px">${esc(titreDe(doi))}</div>
+  <p style="font-size:13px;color:var(--doux);margin:8px 0">Avec tes mots : 1) ce que l'article montre ; 2) ce que tu en retiens pour ton projet ; 3) ta critique ou ta question.</p>
+  <textarea id="ml-texte" placeholder="1. L'article montre que…&#10;2. Pour mon projet…&#10;3. Ma question / ma critique…">${esc(e.notes||"")}</textarea>
+  <div class="barre"><button id="ml-ok" class="on">✓ Enregistrer</button><label style="font-size:13px"><input type="checkbox" id="ml-cl" ${e.lu?"checked":""}> Je l'ai lu</label><button id="ml-annule">Annuler</button><span id="ml-etat">${esc(etat)}</span></div>`;
+  $f().classList.add("ouvert"); document.getElementById("ml-texte").focus();
+  document.getElementById("ml-annule").onclick=fermerSans;
+  document.getElementById("ml-ok").onclick=()=>{ const n=document.getElementById("ml-texte").value.trim(), lu=document.getElementById("ml-cl").checked;
+    L[doi]=Object.assign(L[doi]||{},{notes:n,lu,date:lu?((L[doi]||{}).date||auj()):"",titre:titreDe(doi),maj:new Date().toISOString()}); sauver(); majBoutons(); fermerSans(); }; }
+let filtre="a_lire";
+function liste(){ const fs=Object.values(FICHES).sort((a,b)=>(b.etoiles||0)-(a.etoiles||0)||String(a.titre).localeCompare(b.titre));
+  const nLu=fs.filter(f=>(L[f.doi.toLowerCase()]||{}).lu).length, pc=fs.length?Math.round(100*nLu/fs.length):0;
+  const vis=fs.filter(f=>{ const e=L[f.doi.toLowerCase()]||{}; return filtre==="tous"||(filtre==="lus"?e.lu:filtre==="notes"?!!e.notes:filtre==="wishlist"?!!e.wishlist:!e.lu); });
+  $b().innerHTML=`<div style="display:flex;align-items:center;gap:10px"><button id="ml-ferme">← Retour</button><h2 style="margin:0">📖 Mes lectures</h2></div><div class="barre"><div class="ml-prog" title="${nLu} sur ${fs.length}"><div style="width:${pc}%"></div></div><b>${nLu} / ${fs.length} articles lus (${pc} %)</b></div>
+  <div class="barre">${[["wishlist","☆ Wishlist ("+fs.filter(f=>(L[f.doi.toLowerCase()]||{}).wishlist).length+")"],["a_lire","Pas encore lus"],["lus","Lus"],["notes","Avec mes 3 lignes"],["tous","Tous"]].map(([k,t])=>`<button data-mlf="${k}" class="${filtre===k?"on":""}">${t}</button>`).join("")}
+  </div><div id="ml-etat">${esc(etat)}</div>
+  ${vis.map(f=>{ const d=f.doi.toLowerCase(), e=L[d]||{}; return `<div class="ml-art"><div class="t">${"★".repeat(f.etoiles||0)} ${esc(f.titre)}</div>
+    <div class="m">${esc(f.theme||"")}${e.lu?` · lu le ${esc(e.date||"")}`:""}</div>${e.notes?`<div class="n">${esc(e.notes)}</div>`:""}
+    <div class="barre" style="margin:4px 0 0"><button data-lu="${esc(d)}" class="${e.lu?"ml-lu":""}" aria-pressed="${!!e.lu}">${e.lu?"✓ Lu":"Marquer comme lu"}</button><button data-wl="${esc(d)}" class="${e.wishlist?"ml-wl":""}" aria-pressed="${!!e.wishlist}">${e.wishlist?"★ Wishlist":"☆ Wishlist"}</button><button data-notes="${esc(d)}">✎ Mes 3 lignes</button><button data-fiche="${esc(f.id)}">📄 Fiche</button></div></div>`; }).join("")||`<p class="vide">${{wishlist:`Ta wishlist est vide. Clique « ☆ Wishlist » sur un article${(D.P||{}).zotero?" (ou touche 2 dans Zotero)":""} pour l'y mettre.`,lus:"Aucun article marqué lu pour l'instant.",notes:"Tu n'as encore écrit aucune « 3 lignes ».",a_lire:"Bravo, tout est lu !",tous:"Aucun article."}[filtre]||"Rien ici."}</p>`}`;
+  $f().classList.add("ouvert"); }
+function majBoutons(){ document.querySelectorAll("[data-wl]").forEach(b=>{ const e=L[b.dataset.wl]||{}; b.textContent=e.wishlist?"★ Wishlist":"☆ Wishlist"; b.classList.toggle("ml-wl",!!e.wishlist); b.setAttribute("aria-pressed",!!e.wishlist); });
+  document.querySelectorAll("[data-lu]").forEach(b=>{ const e=L[b.dataset.lu]||{}; b.textContent=e.lu?"✓ Lu":"Marquer comme lu"; b.classList.toggle("ml-lu",!!e.lu); b.setAttribute("aria-pressed",!!e.lu); });
+  document.querySelectorAll("[data-notes]").forEach(b=>{ const e=L[b.dataset.notes]||{}; b.textContent=e.notes?"✎ Mes 3 lignes ✓":"✎ Mes 3 lignes"; }); }
+// boutons sur chaque carte de résultat et dans les fiches (là où il y a un DOI)
+const obs=new MutationObserver(()=>{ document.querySelectorAll(".actions").forEach(act=>{ if(act.querySelector("[data-lu]")) return;
+  const doi=[...act.querySelectorAll('a[href^="https://doi.org/"]')].map(a=>decodeURIComponent(a.getAttribute("href").slice(16)).toLowerCase())[0];
+  if(doi&&FICHES[doi]){ act.insertAdjacentHTML("beforeend",`<span class="suivi">Mon suivi :</span><button data-lu="${esc(doi)}">Marquer comme lu</button><button data-wl="${esc(doi)}">☆ Wishlist</button><button data-notes="${esc(doi)}">✎ Mes 3 lignes</button>`); majBoutons(); } }); });
+obs.observe(document.body,{childList:true,subtree:true});
+document.addEventListener("click",e=>{
+  const wl=e.target.closest("[data-wl]"); if(wl){ e.preventDefault(); e.stopPropagation(); basculerWl(wl.dataset.wl); return; }
+  const lu=e.target.closest("[data-lu]"); if(lu){ e.preventDefault(); e.stopPropagation(); basculerLu(lu.dataset.lu); return; }
+  const n=e.target.closest("[data-notes]"); if(n){ e.preventDefault(); e.stopPropagation(); notes(n.dataset.notes); return; }
+  const fl=e.target.closest("[data-mlf]"); if(fl){ filtre=fl.dataset.mlf; liste(); return; }
+  if(e.target.id==="ml-ferme"||e.target.id==="ml-fond") fermer();
+  const fi=e.target.closest("#ml-boite [data-fiche]"); if(fi){ const f=(D.fiches||[]).find(x=>x.id===fi.dataset.fiche); if(f){ fermer();
+    document.getElementById("fiche").innerHTML=md(f.texte)+boutons({pdf:f.pdf,zotero:f.zotero,doi:f.doi}); document.getElementById("tiroir").classList.add("ouvert"); } }
+},true);
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&$f().classList.contains("ouvert")){ e.stopPropagation(); fermer(); } },true);
+const ajouterNav=()=>{ const nav=document.getElementById("nav-vues"); if(!nav) return setTimeout(ajouterNav,200);
+  if(!nav.querySelector("#ml-nav")) nav.insertAdjacentHTML("beforeend",'<button id="ml-nav">📖 Mes lectures</button>');
+  document.getElementById("ml-nav").onclick=async e=>{ e.stopPropagation(); filtre=Object.values(L).some(x=>x.wishlist)?"wishlist":"a_lire"; liste(); await charger(); liste(); }; };
+ajouterNav(); charger();
+})();
+</script>
+<!-- ===================== Bibliothèque annexe : la VEILLE ===================== -->
+<style>
+#vt-fond{position:fixed;inset:0;z-index:44;background:var(--bg);display:none;flex-direction:column}
+#vt-fond.ouvert{display:flex}
+#vt-tete{background:var(--carte);border-bottom:1px solid var(--ligne);padding:12px 16px}
+#vt-tete h2{margin:0 0 4px;font-size:19px}
+#vt-tete .barre{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#vt-tete button,#vt-liste button,.vt-menu button{font-size:13px;border:1px solid var(--ligne);border-radius:8px;padding:4px 10px;background:var(--carte);color:var(--accent);cursor:pointer}
+#vt-tete button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+#vt-tete input,#vt-tete select{font-size:13px;padding:4px 8px;border:1px solid var(--ligne);border-radius:8px;background:var(--bg);color:var(--texte)}
+#vt-liste{flex:1;overflow:auto;padding:12px 16px;max-width:980px;width:100%;margin:0 auto;box-sizing:border-box}
+.vt-carte{background:var(--carte);border:1px solid var(--ligne);border-radius:12px;padding:10px 14px;margin-bottom:10px}
+.vt-carte .t{font-weight:600;font-size:15px}
+.vt-carte .t a{color:var(--texte);text-decoration:none}
+.vt-carte .m{color:var(--doux);font-size:13px;margin:2px 0}
+.vt-carte .p{font-size:14px;margin:4px 0}
+.vt-b{display:inline-block;font-size:11.5px;border-radius:99px;padding:1px 8px;margin-right:4px;background:var(--accent2);color:var(--accent)}
+.vt-b.abs{background:#fde2d0;color:#8a3b00}.vt-b.anc{background:#eee;color:#666}.vt-b.int{background:#dff3e2;color:#1e6b2b}.vt-b.ec{background:#f3dede;color:#7a1f1f}
+.vt-carte details{font-size:13.5px;color:var(--texte)}
+.vt-carte .act{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.vt-menu{position:fixed;z-index:52;background:var(--carte);border:1px solid var(--ligne);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:4px;display:none;min-width:230px}
+.vt-menu button{display:block;width:100%;text-align:left;border:0;padding:7px 12px;color:var(--texte)}
+.vt-menu button:hover{background:var(--accent2)}
+#vt-regles{font-size:13px;color:var(--doux);margin-top:6px}
+</style>
+<div id="vt-fond" role="dialog" aria-modal="true" aria-label="Veille"><div id="vt-tete"></div><div id="vt-liste"></div></div>
+<div class="vt-menu" id="vt-menu" role="menu"></div>
+<script>
+(()=>{
+const SERVEUR=location.protocol.startsWith("http");
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let R=D.V||{}, filtre="en_veille", tri="pertinence", cherche="";
+const NOMS={en_veille:"En veille",a_integrer:"À intégrer",integre:"Intégrés",ecarte:"Écartés",tous:"Tous"};
+const SIXMOIS=new Date(Date.now()-183*864e5).toISOString().slice(0,10);
+async function charger(){ if(!SERVEUR) return; try{ const r=await fetch("/api/veille",{cache:"no-store"}); if(r.ok) R=await r.json(); }catch(e){} }
+async function decider(cle,statut){
+  if(!SERVEUR){ toast("Ouvre la bibliothèque par « Ouvrir ma bibliothèque » pour pouvoir décider."); return; }
+  document.querySelectorAll(`[data-vcle="${CSS.escape(cle)}"] button`).forEach(b=>b.disabled=true); toast("⏳ En cours…");
+  const r=await fetch("/api/veille",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cle,statut})});
+  if(r.ok){ R[cle]=await r.json(); rendre(); toast({a_integrer:"✓ Ajouté : je m'occupe du PDF et de la fiche",ecarte:"✓ Écarté de la veille",en_veille:"✓ Remis en veille"}[statut]||"✓ Enregistré"); setTimeout(async()=>{ await charger(); rendreListe(); },8000); }
+  else { toast("⚠ La décision n'a pas pu être enregistrée"); rendreListe(); }
+}
+function carte(e){
+  const st=e.statut, abs=/absolument/.test(e.tri||"");
+  const badges=`<span class="vt-b ${abs?"abs":""}">${esc(e.tri)}</span><span class="vt-b">${esc(e.provenance||"veille")}</span><span class="vt-b">veille du ${esc((e.veilles||[e.ajoute_le]).join(", "))}</span>`+
+    (st==="en_veille"&&e.ajoute_le<SIXMOIS?`<span class="vt-b anc">en veille depuis plus de 6 mois</span>`:"")+
+    (st==="a_integrer"?`<span class="vt-b int">à intégrer depuis le ${esc(e.decision_le)}</span>`:"")+
+    (st==="integre"?`<span class="vt-b int">dans ta bibliothèque</span>`:"")+(st==="ecarte"?`<span class="vt-b ec">écarté le ${esc(e.decision_le)}</span>`:"");
+  const pdf=st==="a_integrer"?`<div class="m">📄 PDF : ${e.pdf?(e.pdf.startsWith("articles/")?"récupéré en accès libre ✓ — Claude en fera la fiche":esc(e.pdf)):"recherche en cours…"}</div>`:"";
+  const boutons=(st==="en_veille"?`<button data-vd="a_integrer">➕ Ajouter à ma bibliothèque</button><button data-vd="ecarte">✖ Écarter</button>`:"")+
+    (st==="a_integrer"||st==="ecarte"?`<button data-vd="en_veille">↩ Remettre en veille</button>`:"")+
+    (e.lien?`<a href="${esc(e.lien)}" target="_blank"><button>🔗 Ouvrir l'article</button></a>`:"")+
+    (e.pdf_libre?`<a href="${esc(e.pdf_libre)}" target="_blank"><button>📕 PDF en accès libre</button></a>`:"");
+  return `<div class="vt-carte" data-vcle="${esc(e.cle)}"><div class="t">${e.lien?`<a href="${esc(e.lien)}" target="_blank">${esc(e.titre)}</a>`:esc(e.titre)}</div>
+    <div class="m">${esc(e.auteurs)} (${esc(e.annee)}) · <i>${esc(e.revue)}</i> · pertinence estimée ${"★".repeat(e.pertinence_estimee||0)}${"☆".repeat(5-(e.pertinence_estimee||0))}</div>
+    <div>${badges}</div>${e.pourquoi?`<div class="p"><b>Pourquoi :</b> ${esc(e.pourquoi)}</div>`:""}${pdf}
+    ${e.resume?`<details><summary>Résumé</summary>${esc(e.resume)}</details>`:""}<div class="act">${boutons}</div></div>`;
+}
+function rendre(){
+  const tous=Object.values(R), n=k=>tous.filter(e=>e.statut===k).length;
+  document.getElementById("vt-tete").innerHTML=`<div style="display:flex;align-items:center;gap:10px"><button id="vt-ferme">← Retour</button><h2 style="flex:1;margin:0">📡 Veille — ta bibliothèque annexe</h2></div>
+   <div class="m" style="color:var(--doux);font-size:13px">Les articles retenus par la veille restent ici tant que tu ne les as pas ajoutés à ta bibliothèque ou écartés. Clic droit sur un article pour décider.</div>
+   <div class="barre">${["en_veille","a_integrer","integre","ecarte","tous"].map(k=>`<button data-vf="${k}" class="${filtre===k?"on":""}">${NOMS[k]} (${k==="tous"?tous.length:n(k)})</button>`).join("")}
+   <select id="vt-tri"><option value="pertinence">Trier : pertinence</option><option value="date">Trier : plus récents</option><option value="annee">Trier : année de l'article</option></select>
+   <input id="vt-q" placeholder="Chercher (titre, auteur, mot)…" value="${esc(cherche)}"></div>
+   <details id="vt-regles"><summary>Comment ça marche</summary>« Ajouter à ma bibliothèque » : je cherche tout de suite le PDF en accès libre (sinon il passe en tête de ta liste « à télécharger avec l'accès université »). Ensuite, quand tu dis à Claude « intègre la veille » (ou à la veille du mois suivant), il fait comme pour tous tes articles : PDF vérifié, fiche de lecture vérifiée, pertinence pour ton projet, classement${(D.P||{}).zotero?", Zotero. Il quitte alors la collection « Veille » de Zotero pour celle de ton projet":""}. « Écarter » le retire de la veille (il ne sera plus jamais reproposé).</details>`;
+  document.getElementById("vt-tri").value=tri;
+  rendreListe(); }
+function rendreListe(){ const tous=Object.values(R);
+  const q=cherche.toLowerCase();
+  let vis=tous.filter(e=>(filtre==="tous"||e.statut===filtre)&&(!q||(e.titre+" "+e.auteurs+" "+e.pourquoi+" "+e.revue).toLowerCase().includes(q)));
+  vis.sort(tri==="date"?(a,b)=>String(b.ajoute_le).localeCompare(a.ajoute_le):tri==="annee"?(a,b)=>String(b.annee).localeCompare(a.annee):(a,b)=>(b.pertinence_estimee||0)-(a.pertinence_estimee||0)||String(b.ajoute_le).localeCompare(a.ajoute_le));
+  document.getElementById("vt-liste").innerHTML=vis.map(carte).join("")||`<p class="vide">${{en_veille:"Aucun article en attente : la prochaine veille (le 1er du mois) en ajoutera.",a_integrer:"Aucun article en cours d'intégration.",integre:"Aucun article de la veille n'a encore rejoint ta bibliothèque.",ecarte:"Aucun article écarté."}[filtre]||"Rien ici."}</p>`;
+}
+async function ouvrir(){ document.getElementById("vt-fond").classList.add("ouvert"); rendre(); await charger(); rendre(); }
+function fermer(){ document.getElementById("vt-fond").classList.remove("ouvert"); }
+document.addEventListener("click",e=>{
+  const f=e.target.closest("[data-vf]"); if(f){ filtre=f.dataset.vf; rendre(); return; }
+  const d=e.target.closest("#vt-liste [data-vd]"); if(d){ decider(d.closest("[data-vcle]").dataset.vcle,d.dataset.vd); return; }
+  const m=e.target.closest("#vt-menu [data-vm]"); if(m){ const c=m.parentElement.dataset.cle; menu.style.display="none";
+    if(m.dataset.vm==="ouvrir"){ const x=R[c]; if(x&&x.lien) open(x.lien,"_blank"); } else decider(c,m.dataset.vm); return; }
+  if(e.target.id==="vt-ferme") fermer();
+});
+document.addEventListener("change",e=>{ if(e.target.id==="vt-tri"){ tri=e.target.value; rendreListe(); } });
+document.addEventListener("input",e=>{ if(e.target.id==="vt-q"){ cherche=e.target.value; rendreListe(); } });
+// Clic droit sur un article de la veille (sans texte surligné : sinon c'est le menu de traduction)
+const menu=document.getElementById("vt-menu");
+document.addEventListener("contextmenu",e=>{
+  const c=e.target.closest("[data-vcle]"); if(!c||e.shiftKey||getSelection().toString().trim()) return;
+  e.preventDefault(); const x=R[c.dataset.vcle]; if(!x) return;
+  menu.dataset.cle=x.cle;
+  menu.innerHTML=(x.statut==="en_veille"?`<button data-vm="a_integrer">➕ Ajouter à ma bibliothèque</button><button data-vm="ecarte">✖ Écarter de la veille</button>`:`<button data-vm="en_veille">↩ Remettre en veille</button>`)+
+    (x.statut==="ecarte"?`<button data-vm="a_integrer">➕ Ajouter à ma bibliothèque</button>`:"")+(x.lien?`<button data-vm="ouvrir">🔗 Ouvrir l'article</button>`:"");
+  menu.style.display="block"; menu.style.left=Math.min(e.clientX,innerWidth-menu.offsetWidth-8)+"px"; menu.style.top=Math.min(e.clientY,innerHeight-menu.offsetHeight-8)+"px";
+});
+document.addEventListener("mousedown",e=>{ if(!e.target.closest("#vt-menu")) menu.style.display="none"; });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ if(menu.style.display==="block"){ menu.style.display="none"; return; } if(document.getElementById("vt-fond").classList.contains("ouvert")){ e.stopPropagation(); fermer(); } } },true);
+const ajouterNav=()=>{ const nav=document.getElementById("nav-vues"); if(!nav) return setTimeout(ajouterNav,200);
+  if(!nav.querySelector("#vt-nav")){ nav.insertAdjacentHTML("beforeend",'<button id="vt-nav">📡 Veille</button>');
+    const nb=Object.values(R).filter(e=>e.statut==="en_veille").length; if(nb) document.getElementById("vt-nav").textContent=`📡 Veille (${nb})`; }
+  document.getElementById("vt-nav").onclick=e=>{ e.stopPropagation(); ouvrir(); }; };
+ajouterNav();
+if(SERVEUR) charger().then(()=>{ const b=document.getElementById("vt-nav"); if(b){ const nb=Object.values(R).filter(e=>e.statut==="en_veille").length; b.textContent=nb?`📡 Veille (${nb})`:"📡 Veille"; } });
+})();
+</script>
+<!-- ===================== Onglet « Tableaux » : le classeur de synthèse dans la bibliothèque ===================== -->
+<style>
+#tb-fond{position:fixed;inset:0;z-index:43;background:var(--bg);display:none;flex-direction:column}
+#tb-fond.ouvert{display:flex}
+#tb-tete{background:var(--carte);border-bottom:1px solid var(--ligne);padding:10px 16px;box-shadow:var(--ombre-1)}
+#tb-tete .l1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#tb-tete h2{margin:0;font-size:18px;flex:1}
+#tb-tete button,#tb-tete a.bt{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:5px 12px;font:500 13px/1.2 inherit;border:1px solid var(--ligne);border-radius:var(--r-s);background:var(--carte);color:var(--accent);text-decoration:none;cursor:pointer}
+#tb-onglets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#tb-onglets button.on{background:var(--accent);border-color:var(--accent);color:var(--sur-accent)}
+#tb-outils{display:flex;gap:10px;align-items:center;margin-top:8px;font-size:13px;color:var(--doux)}
+#tb-q{min-height:32px;border:1px solid var(--ligne);border-radius:var(--r-s);background:var(--bg);color:var(--texte);padding:5px 9px;width:min(360px,60vw)}
+#tb-corps{flex:1;overflow:auto;padding:12px 16px}
+.tb{border-collapse:separate;border-spacing:0;font-size:13px;background:var(--carte);border:1px solid var(--ligne);border-radius:var(--r-m)}
+.tb th{position:sticky;top:0;z-index:1;background:var(--accent);color:var(--sur-accent);text-align:left;font-weight:600;padding:8px 10px;cursor:pointer;white-space:nowrap;vertical-align:bottom}
+.tb th:first-child{border-top-left-radius:var(--r-m)}.tb th:last-child{border-top-right-radius:var(--r-m)}
+.tb th .fl{opacity:.7;font-size:11px;margin-left:4px}
+.tb td{padding:7px 10px;border-top:1px solid var(--ligne);vertical-align:top;max-width:420px;min-width:90px;line-height:1.45;overflow-wrap:anywhere}
+.tb tr.coul td:first-child{box-shadow:inset 4px 0 0 var(--c)}
+.tb tr.coul td{background:color-mix(in srgb,var(--c) 14%,var(--carte))}
+.tb tr.texte td{background:var(--bg);border-top:0;max-width:none;font-size:13.5px}
+.tb tr.sous td{font-weight:700;background:color-mix(in srgb,var(--accent) 10%,var(--carte))}
+.tb tr.vide td{border-top:0;padding:4px}
+.tb td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tb mark{background:var(--surl);color:inherit}
+.tb-texte{max-width:900px;font-size:14px;line-height:1.6}
+.tb-texte p{margin:4px 0}
+/* puissance */
+.pu input{width:80px;min-height:30px;border:1px solid var(--ligne);border-radius:var(--r-s);background:color-mix(in srgb,#ffd54a 22%,var(--carte));color:var(--texte);padding:3px 6px;font:inherit;text-align:right}
+.pu td.vert{background:color-mix(in srgb,#3fae5a 16%,var(--carte));font-weight:600}
+.pu-param{display:grid;grid-template-columns:auto auto;gap:6px 14px;align-items:center;margin:8px 0 16px;font-size:14px}
+</style>
+<div id="tb-fond" role="dialog" aria-modal="true" aria-label="Tableaux de synthèse"><div id="tb-tete"></div><div id="tb-corps"></div></div>
+<script>
+(()=>{
+const T=D.T||{onglets:[]}; if(!T.onglets.length) return;
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let actif=T.onglets.findIndex(o=>/preuves/i.test(o.nom)); if(actif<0) actif=0;
+let cherche="", tri={col:-1,sens:1};
+const fmt=v=>typeof v==="number"?(Number.isInteger(v)?String(v):String(+v.toFixed(3))):String(v);
+const surl=(t,q)=>{ const e=esc(t).replace(/\n/g,"<br>"); if(!q) return e; return e.replace(new RegExp("("+q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","gi"),"<mark>$1</mark>"); };
+function entete(){ const o=T.onglets[actif];
+  const quand=T.maj?new Date(T.maj*1000).toLocaleString("fr-FR",{dateStyle:"long",timeStyle:"short"}):"";
+  document.getElementById("tb-tete").innerHTML=`<div class="l1"><button id="tb-ferme">← Retour</button><h2>📋 Tableaux de synthèse</h2>
+    ${T.fichier&&location.protocol.startsWith("http")?`<a class="bt" href="${T.fichier}" download>📗 Ouvrir dans Excel</a>`:""}</div>
+    <div id="tb-onglets">${T.onglets.map((x,i)=>`<button data-tbo="${i}" class="${i===actif?"on":""}">${esc(x.nom)}</button>`).join("")}</div>
+    <div id="tb-outils"><input id="tb-q" placeholder="Chercher dans cet onglet…" value="${esc(cherche)}"><span id="tb-nb"></span>
+    <span style="margin-left:auto">Mis à jour le ${esc(quand)} — se met à jour tout seul à chaque nouvel article (« Mettre à jour »).</span></div>`; }
+function corps(){ const o=T.onglets[actif], el=document.getElementById("tb-corps");
+  if(/puissance/i.test(o.nom)) return puissance(o,el);
+  const L=o.lignes, n=Math.max(...L.map(l=>l.length),1);
+  // onglet de texte (Lisez-moi) : une seule colonne
+  if(n<=1||L.filter(l=>l.length>1).length<2){ el.innerHTML=`<div class="tb-texte">${L.map(l=>l.length?`<p>${surl(fmt(l[0]),cherche)}</p>`:"<br>").join("")}</div>`; document.getElementById("tb-nb").textContent=""; return; }
+  const ent=L[0]; const q=cherche.toLowerCase();
+  // bloc de données principal (jusqu'à la première ligne vide), puis le reste (notes, sous-tableaux)
+  let fin=L.findIndex((l,i)=>i>0&&!l.length); if(fin<0) fin=L.length;
+  let data=L.slice(1,fin).map((l,i)=>({l,c:o.couleurs[i+1]})), reste=L.slice(fin).map((l,i)=>({l,c:o.couleurs[fin+i]}));
+  if(q){ data=data.filter(x=>x.l.join(" ").toLowerCase().includes(q)); }
+  if(tri.col>=0) data.sort((a,b)=>{ const x=a.l[tri.col]??"", y=b.l[tri.col]??""; return (typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y),"fr",{numeric:true}))*tri.sens; });
+  const ligne=(x,prec)=>{ const l=x.l, pleins=l.filter(v=>v!=="").length;
+    if(!pleins) return `<tr class="vide"><td colspan="${n}"></td></tr>`;
+    if(pleins===1&&l.length===1) return `<tr class="texte"><td colspan="${n}">${surl(fmt(l[0]),cherche)}</td></tr>`;
+    const sous=prec&&!prec.l.length&&l.every(v=>typeof v!=="number");
+    return `<tr class="${sous?"sous":""}${x.c&&!sous?" coul":""}"${x.c&&!sous?` style="--c:#${x.c}"`:""}>${Array.from({length:n},(_,j)=>{ const v=l[j]??""; return `<td class="${typeof v==="number"?"num":""}">${surl(fmt(v),cherche)}</td>`; }).join("")}</tr>`; };
+  el.innerHTML=`<table class="tb"><thead><tr>${Array.from({length:n},(_,j)=>`<th data-tbc="${j}" title="Cliquer pour trier">${esc(fmt(ent[j]??""))}<span class="fl">${tri.col===j?(tri.sens>0?"▲":"▼"):"⇅"}</span></th>`).join("")}</tr></thead>
+    <tbody>${data.map(x=>ligne(x)).join("")}${q?"":reste.map((x,i)=>ligne(x,i?reste[i-1]:{l:[]})).join("")}</tbody></table>`;
+  document.getElementById("tb-nb").textContent=`${data.length} ligne(s)`+(q?` contenant « ${cherche} »`:"");
+}
+// ---------- calcul de puissance (mêmes formules que l'onglet Excel) ----------
+function invNorm(p){ const a=[-39.6968302866538,220.946098424521,-275.928510446969,138.357751867269,-30.6647980661472,2.50662827745924],
+  b=[-54.4760987982241,161.585836858041,-155.698979859887,66.8013118877197,-13.2806815528857],c=[-.00778489400243029,-.322396458041136,-2.40075827716184,-2.54973253934373,4.37466414146497,2.93816398269878],
+  d=[.00778469570904146,.32246712907004,2.445134137143,3.75440866190742],pl=.02425; let q,r;
+  if(p<pl){ q=Math.sqrt(-2*Math.log(p)); return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+  if(p>1-pl){ q=Math.sqrt(-2*Math.log(1-p)); return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+  q=p-.5; r=q*q; return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1); }
+let PU=null;
+function puissance(o,el){ const L=o.lignes;
+  if(!PU){ PU={params:L.slice(3,7).map(l=>({lab:l[0],v:+l[1]})), d:[], r:[], notes:[], titre:L[0][0], aide:L[1][0]};
+    const iD=L.findIndex(l=>l[0]==="d"), iR=L.findIndex(l=>String(l[0]).startsWith("r attendu"));
+    PU.entD=L[iD]; PU.entR=L[iR];
+    PU.perdus=PU.entD.slice(5).map(e=>(parseFloat(String(e).replace(/[^0-9.,]/g,"").replace(",","."))||0)/100);
+    PU.perdusR=(parseFloat(String(PU.entR[3]).replace(/[^0-9.,]/g,"").replace(",","."))||33)/100;
+    for(let i=iD+1;i<L.length&&typeof L[i][0]==="number";i++) PU.d.push({v:L[i][0],src:L[i][1]});
+    let fin=iR+1; for(;fin<L.length&&typeof L[fin][0]==="number";fin++) PU.r.push({v:L[fin][0],src:L[fin][1]});
+    for(let i=fin;i<L.length;i++) if(L[i][0]) PU.notes.push(L[i][0]); }
+  const [al,pw,rho,k]=PU.params.map(p=>p.v); const za=invNorm(1-al/2), z=za+invNorm(pw);
+  const lignesD=PU.d.map((x,i)=>{ const base=2*z*z/(x.v*x.v)+za*za/4, an=Math.ceil(base*(1-rho*rho));
+    return `<tr><td><input type="number" step="0.01" min="0.01" data-pud="${i}" value="${x.v}"></td><td>${esc(x.src)}</td><td class="num">${Math.ceil(base)}</td><td class="num">${an}</td><td class="num">${Math.ceil(base*(1+(k-1)*rho)/k)}</td>${PU.perdus.map(a=>`<td class="num vert">${Math.ceil(an/(1-a))}</td>`).join("")}</tr>`; }).join("");
+  const lignesR=PU.r.map((x,i)=>{ const N=Math.ceil(Math.pow(z/Math.atanh(x.v),2)+3);
+    return `<tr><td><input type="number" step="0.01" min="0.01" max="0.99" data-pur="${i}" value="${x.v}"></td><td>${esc(x.src)}</td><td class="num">${N}</td><td class="num vert">${Math.ceil(N/(1-PU.perdusR))}</td></tr>`; }).join("");
+  el.innerHTML=`<div class="pu"><h3 style="margin:4px 0">${esc(PU.titre)}</h3><p style="color:var(--doux);font-size:13px;margin:2px 0 8px">Les cases jaunes se modifient : tout se recalcule aussitôt (mêmes formules que dans Excel). ${esc(PU.aide)}</p>
+    <div class="pu-param">${PU.params.map((p,i)=>`<label for="pup${i}">${esc(p.lab)}</label><input id="pup${i}" type="number" step="0.01" data-pup="${i}" value="${p.v}">`).join("")}<span>z (alpha) + z (puissance)</span><b>${z.toFixed(3)}</b></div>
+    <table class="tb"><thead><tr>${PU.entD.map(e=>`<th>${esc(e)}</th>`).join("")}</tr></thead><tbody>${lignesD}</tbody></table>
+    <p style="font-size:13px;color:var(--doux)">Colonnes vertes : effectif à RECRUTER par groupe (à partir de « T3 ajusté sur T0 »). Multiplier par 2 pour le total.</p>
+    <table class="tb" style="margin-top:14px"><thead><tr>${PU.entR.map(e=>`<th>${esc(e)}</th>`).join("")}</tr></thead><tbody>${lignesR}</tbody></table>
+    <div class="tb-texte" style="margin-top:14px">${PU.notes.map(t=>`<p>${esc(t)}</p>`).join("")}</div></div>`;
+  document.getElementById("tb-nb").textContent=""; }
+document.addEventListener("input",e=>{ const t=e.target;
+  if(t.id==="tb-q"){ cherche=t.value; corps(); return; }
+  if(!PU) return; const v=parseFloat(t.value); if(!(v>0)) return;
+  if(t.dataset.pup) PU.params[+t.dataset.pup].v=v; else if(t.dataset.pud) PU.d[+t.dataset.pud].v=v; else if(t.dataset.pur) PU.r[+t.dataset.pur].v=v; else return;
+  const id=t.id||null, sel=t.dataset.pud?`[data-pud="${t.dataset.pud}"]`:t.dataset.pur?`[data-pur="${t.dataset.pur}"]`:`#${id}`; puissance(T.onglets[actif],document.getElementById("tb-corps"));
+  const n=document.querySelector(sel); if(n){ n.focus(); } });
+document.addEventListener("click",e=>{
+  const o=e.target.closest("[data-tbo]"); if(o){ actif=+o.dataset.tbo; tri={col:-1,sens:1}; cherche=""; entete(); corps(); return; }
+  const c=e.target.closest("[data-tbc]"); if(c){ const j=+c.dataset.tbc; tri=tri.col===j?{col:j,sens:-tri.sens}:{col:j,sens:1}; corps(); return; }
+  if(e.target.id==="tb-ferme") document.getElementById("tb-fond").classList.remove("ouvert");
+});
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&document.getElementById("tb-fond").classList.contains("ouvert")&&!document.querySelector("#ml-fond.ouvert,#vt-fond.ouvert")){ e.stopPropagation(); document.getElementById("tb-fond").classList.remove("ouvert"); } },true);
+function ouvrir(){ document.getElementById("tb-fond").classList.add("ouvert"); entete(); corps(); }
+const ajouterNav=()=>{ const nav=document.getElementById("nav-vues"); if(!nav) return setTimeout(ajouterNav,200);
+  if(!nav.querySelector("#tb-nav")){ const b=document.createElement("button"); b.id="tb-nav"; b.textContent="📋 Tableaux"; const ref=nav.querySelector("#ml-nav"); ref?ref.before(b):nav.appendChild(b); }
+  document.getElementById("tb-nav").onclick=e=>{ e.stopPropagation(); ouvrir(); }; };
+ajouterNav();
+})();
+</script>
+<!-- ===================== Système de design commun (audit design + ergonomie, 2026-11-27) ===================== -->
+<style id="systeme">
+:root{--r-s:6px;--r-m:10px;--r-l:14px;--ombre-1:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);--ombre-2:0 8px 24px rgba(16,24,40,.16);--sur-accent:#fff;--survol:#eef2f7;--anneau:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent);
+--b-ok-f:#dff3e2;--b-ok-t:#1e6b2b;--b-at-f:#fde9c9;--b-at-t:#7a4a00;--b-err-f:#f6dede;--b-err-t:#7a1f1f;--b-neu-f:#eceef2;--b-neu-t:#4a5262}
+@media (prefers-color-scheme:dark){:root{--sur-accent:#0d1a27;--survol:#262b34;--ombre-1:0 1px 2px rgba(0,0,0,.4);--ombre-2:0 10px 30px rgba(0,0,0,.5);
+--b-ok-f:#1f3a25;--b-ok-t:#9fd8a8;--b-at-f:#45330f;--b-at-t:#f4c77a;--b-err-f:#47201f;--b-err-t:#f2a9a4;--b-neu-f:#2a2f38;--b-neu-t:#b8c0cc}}
+/* un seul style de bouton */
+.actions a,.actions button,#tr-bulle .pied button,#tr-reglages button,#vue-barre button,.ref .act button,.ref .act a,#sel-barre button,#lc-barre button,#lc-barre a,#ml-boite button,.ml-btn,#vt-tete button,#vt-liste button{
+ display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:5px 12px;font:500 13px/1.2 inherit;border:1px solid var(--ligne);border-radius:var(--r-s);background:var(--carte);color:var(--accent);text-decoration:none;cursor:pointer;transition:background .15s,border-color .15s}
+:is(.actions,.ref .act,#vue-barre,#sel-barre,#lc-barre,#ml-boite,#vt-tete,#vt-liste,#tr-reglages,#tr-bulle) :is(button,a):hover{background:var(--survol);border-color:color-mix(in srgb,var(--accent) 40%,var(--ligne))}
+button:disabled{opacity:.6;cursor:wait}
+/* un seul état « actif », lisible en clair et en sombre */
+.chip.on,.onglets button.on,#nav-vues button.on,#vue-barre button.on,#ml-boite button.on,#vt-tete button.on,.ref .act button.sel{background:var(--accent);border-color:var(--accent);color:var(--sur-accent)}
+/* focus visible au clavier */
+:is(button,a,select,input,textarea,summary,[tabindex]):focus-visible{outline:none;box-shadow:var(--anneau);border-color:var(--accent)}
+/* Veille : plus de défilement horizontal */
+#vt-fond{overflow-x:hidden}#vt-liste{min-width:0}.vt-carte,.vt-carte *{min-width:0;overflow-wrap:anywhere}.vt-carte .act a{display:contents}
+/* badges harmonisés */
+.tag,.vt-b,.ref .b{display:inline-flex;align-items:center;font:600 12.5px/1.6 inherit;border-radius:999px;padding:1px 9px}
+.tag.f,.b-nb,.vt-b.abs{background:var(--b-at-f);color:var(--b-at-t)}
+.b-bib,.vt-b.int{background:var(--b-ok-f);color:var(--b-ok-t)}
+.vt-b.ec{background:var(--b-err-f);color:var(--b-err-t)}
+.b-oa,.vt-b.anc{background:var(--b-neu-f);color:var(--b-neu-t)}
+/* cartes identiques */
+.res,.vt-carte{border-radius:var(--r-m);padding:14px 16px;box-shadow:var(--ombre-1);transition:border-color .15s}
+.res:hover,.vt-carte:hover{border-color:color-mix(in srgb,var(--accent) 35%,var(--ligne))}
+/* hiérarchie */
+.res h3,.vt-carte .t{font-size:16px;font-weight:650;line-height:1.35;margin:0 0 6px}
+.meta,.vt-carte .m{color:var(--doux);font-size:13px}
+.info{font-weight:600;color:var(--doux);font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;margin:18px 0 8px}
+/* menus, bulle, fenêtres */
+#tr-menu,.vt-menu{border-radius:var(--r-m);box-shadow:var(--ombre-2);padding:6px}
+#tr-menu button:hover,.vt-menu button:hover{background:var(--survol)}
+#ml-boite,#tr-reglages .boite,#tr-bulle{border-radius:var(--r-l);box-shadow:var(--ombre-2)}
+/* barres d'en-tête des vues */
+#vue-barre,#vt-tete,#lc-barre{padding:10px 16px;gap:8px;box-shadow:var(--ombre-1);position:relative;z-index:1}
+#vue-barre h2,#vt-tete h2,#ml-boite h2{font-size:18px;font-weight:700}
+#vue-barre #nav-vues{margin:0 8px 0 0}
+/* champs */
+select,#vue-barre input[type=search],#vt-tete input,#vt-tete select,#lc-num,#tr-reglages input,#tr-reglages select,#ml-boite textarea{min-height:32px;border:1px solid var(--ligne);border-radius:var(--r-s);background:var(--bg);color:var(--texte);padding:5px 9px}
+#q{border-radius:var(--r-m);border-width:1.5px}
+select{max-width:100%;text-overflow:ellipsis}header .barre label{max-width:100%;min-width:0}html{overflow-x:clip}
+/* navigation */
+#nav-vues button{font-weight:600;padding:6px 14px;min-height:34px}
+#nav-vues button:hover,.chip:hover{background:var(--survol)}
+#nav-vues button.on:hover{background:var(--accent)}
+/* couleurs codées en dur */
+.ml-wl{color:var(--b-at-t)!important;border-color:currentColor!important}
+#bandeau-local{background:var(--b-at-f);color:var(--b-at-t)}
+.lien{stroke:var(--doux)}
+/* liseuse */
+#lecteur{background:color-mix(in srgb,var(--texte) 70%,var(--bg))}
+@media (prefers-color-scheme:dark){#lecteur{background:#0e1014}}
+#lc-barre button{min-width:32px;justify-content:center}
+/* « Mon suivi » sur une deuxième ligne, plus discrète ; action principale en avant */
+.actions{flex-wrap:wrap}
+.actions .suivi{flex-basis:100%;font-size:12px;color:var(--doux);margin-top:2px}
+.actions > a:first-child,.actions > button:first-child{background:var(--accent);color:var(--sur-accent);border-color:var(--accent)}
+/* en-tête moins haut pendant une recherche et sur petit écran */
+.en-recherche #exemples{display:none}
+/* En-tête qui se réduit quand on descend dans la liste (ne restent que le titre, les vues et la recherche) */
+header{transition:padding .2s}
+body.compact header{padding:8px 16px 8px;box-shadow:var(--ombre-1)}
+body.compact header h1{font-size:16px}
+body.compact header :is(.sous,#exemples,.barre){display:none}
+body.compact.filtres-ouverts header .barre{display:flex!important}
+body.compact header #q{font-size:15px;padding:7px 12px;margin-top:2px}
+body.compact #nav-vues{margin:4px 0 6px}
+#btn-filtres{display:none;margin-left:auto}
+body.compact #btn-filtres{display:inline-flex}
+/* messages d'aide */
+.vide{color:var(--doux);padding:18px 4px;font-size:14px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--texte);color:var(--carte);padding:9px 16px;border-radius:10px;font-size:14px;z-index:99;display:none;box-shadow:var(--ombre-2)}
+#tr-pop{position:fixed;z-index:51;display:none;box-shadow:var(--ombre-2)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01ms!important}}
+</style>
+<script>
+(()=>{ // en-tête compact au défilement
+  let compact=false;
+  const maj=()=>{ const y=scrollY;
+    if(!compact&&y>180){ compact=true; document.body.classList.add("compact"); }
+    else if(compact&&y<40){ compact=false; document.body.classList.remove("compact","filtres-ouverts"); } };
+  addEventListener("scroll",maj,{passive:true});
+  const ranger=()=>{ const nav=document.getElementById("nav-vues"); if(!nav) return setTimeout(ranger,200);
+    // le bouton Traducteur rejoint la barre des vues (une seule ligne)
+    const tr=[...document.querySelectorAll("header button.chip")].find(b=>b.textContent.includes("Traducteur"));
+    if(tr&&tr.parentElement!==nav){ tr.style.marginLeft=""; nav.appendChild(tr); }
+    if(!document.getElementById("btn-filtres")){ const b=document.createElement("button"); b.id="btn-filtres"; b.textContent="⚙ Filtres";
+      b.title="Afficher les thèmes et les filtres"; b.onclick=()=>document.body.classList.toggle("filtres-ouverts"); nav.appendChild(b); } };
+  ranger();
+})();
+window.toast=(m)=>{ let t=document.getElementById("toast"); if(!t){ t=document.createElement("div"); t.id="toast"; t.setAttribute("role","status"); document.body.appendChild(t); }
+  t.textContent=m; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none",2500); };
+</script>
+</body>
+</html>

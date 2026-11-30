@@ -1,0 +1,6 @@
+# Logiciels Python dont l'agent de revue de littérature a besoin (versions qui marchent au 2026-11-26).
+# Réinstallation : double-clic sur « Reparer l'installation.bat » (ou py -m pip install -r requirements.txt).
+requests==2.34.2
+openpyxl==3.1.5
+pymupdf==2.0
+python-docx==1.2.0

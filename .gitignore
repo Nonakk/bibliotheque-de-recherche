@@ -1,0 +1,22 @@
+# Données personnelles du chercheur : jamais dans le dépôt
+config.json
+data/*
+!data/.gitkeep
+articles/*
+!articles/_nouveaux/
+articles/_nouveaux/*
+!articles/_nouveaux/.gitkeep
+sorties/*
+!sorties/.gitkeep
+Tableaux de synthèse/*
+!Tableaux de synthèse/.gitkeep
+Recherche dans ma bibliothèque.html
+A telecharger (acces universite).md
+.claude/settings.json
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.pyc
+*.tmp
+~$*
