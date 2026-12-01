@@ -178,6 +178,8 @@ def deja_lance() -> bool:
 
 
 def surveiller(serveur):
+    if "--permanent" in sys.argv:  # lancé au démarrage de la session : reste disponible
+        return
     while True:
         time.sleep(60)
         if time.time() - dernier[0] > INACTIVITE_MAX:

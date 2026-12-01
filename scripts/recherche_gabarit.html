@@ -241,7 +241,7 @@ async function traduire(){
   $("tr-src").textContent="« "+(d.texte.length>220?d.texte.slice(0,220)+"…":d.texte)+" »";
   $("tr-info").textContent=m.replace("claude-","Claude ").replace("gemini-","Gemini ").replace(/-(\d)-(\d)/," $1.$2").replace("haiku","Haiku").replace("sonnet","Sonnet");
   placer(b,d.x,d.y);
-  if(!cle){ $("tr-trad").textContent="Il faut d'abord enregistrer une clé : clic droit → ⚙ Réglages de la traduction."; return; }
+  if(!cle){ $("tr-bulle").style.display="none"; ouvrirReglages(); toast("Colle ta clé Gemini une fois : elle reste enregistrée dans ce navigateur."); return; }
   const k="tr_cache:"+m+":"+d.texte+"|"+d.contexte.slice(0,200); const c=LS.get(k);
   if(c){ $("tr-trad").textContent=c; return; }
   $("tr-trad").innerHTML='<span class="tr-attente"></span>Traduction en cours…';
@@ -664,8 +664,16 @@ majSel();
 (()=>{
 const $=id=>document.getElementById(id);
 const servi = location.protocol.startsWith("http") && window.pdfjsLib;
-if(!servi){ const b=document.createElement("div"); b.id="bandeau-local";
-  b.textContent="Pour lire les PDF ici et les traduire d'un clic droit, ouvre la bibliothèque avec « Ouvrir ma bibliothèque » (double-clic, à la racine du dossier).";
+if(!servi){
+  // Page ouverte comme un simple fichier : si le petit serveur tourne (il démarre avec Windows), on y bascule tout seul,
+  // pour avoir la liseuse intégrée, la traduction et la synchronisation avec Zotero.
+  const ADRESSE="http://127.0.0.1:8777/"+encodeURIComponent("Recherche dans ma bibliothèque.html")+location.hash;
+  if(location.protocol==="file:"){
+    fetch("http://127.0.0.1:8777/api/veille",{mode:"no-cors",cache:"no-store"}).then(()=>location.replace(ADRESSE)).catch(()=>{});
+  }
+  const b=document.createElement("div"); b.id="bandeau-local";
+  b.innerHTML="Page ouverte comme un simple fichier : les PDF ne s'ouvrent pas dans la liseuse, la traduction et la synchronisation avec Zotero ne marchent pas. "+
+    "Double-clique sur « Ouvrir ma bibliothèque » (à la racine du dossier), ou <a href=\""+ADRESSE+"\">clique ici</a> si elle est déjà ouverte.";
   document.body.prepend(b); return; }
 pdfjsLib.GlobalWorkerOptions.workerSrc="scripts/vendor/pdf.worker.min.js";
 let doc=null, echelle=1, tailles=[], obs=null, jeton=0;
@@ -799,6 +807,10 @@ const ajouterNav=()=>{ const nav=document.getElementById("nav-vues"); if(!nav) r
   if(!nav.querySelector("#ml-nav")) nav.insertAdjacentHTML("beforeend",'<button id="ml-nav">📖 Mes lectures</button>');
   document.getElementById("ml-nav").onclick=async e=>{ e.stopPropagation(); filtre=Object.values(L).some(x=>x.wishlist)?"wishlist":"a_lire"; liste(); await charger(); liste(); }; };
 ajouterNav(); charger();
+// Synchronisation avec Zotero pendant que la page est ouverte : toutes les minutes (et au retour sur l'onglet)
+if(SERVEUR){ const rafraichir=async()=>{ if(document.hidden||document.getElementById("ml-texte")) return; const avant=JSON.stringify(L); await charger();
+    if(JSON.stringify(L)!==avant){ majBoutons(); if($f().classList.contains("ouvert")) liste(); toast("↻ Synchronisé avec Zotero"); } };
+  setInterval(rafraichir,60000); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) rafraichir(); }); }
 })();
 </script>
 <!-- ===================== Bibliothèque annexe : la VEILLE ===================== -->

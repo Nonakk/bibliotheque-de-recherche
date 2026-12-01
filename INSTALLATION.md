@@ -197,6 +197,20 @@ défaut, ce sont les repères de Cohen (1988).
    « Ouvrir ma bibliothèque (Mac).command » (Mac : double-clic ; au premier lancement, clic droit puis « Ouvrir » si macOS le demande) ou `sh ./ouvrir_bibliotheque.sh` (Linux). Vérifie avec la personne que la page s'ouvre et qu'une recherche
    fonctionne.
 
+9. **Démarrage automatique du serveur (recommandé, avec l'accord de la personne).** Sans le petit serveur, la page
+   ouverte comme un simple fichier n'a ni liseuse, ni traduction, ni synchronisation : elle affiche un bandeau qui le
+   dit. Si le serveur tourne déjà, elle y bascule toute seule. Propose de faire démarrer le serveur avec la session, en
+   mode `--permanent` (il reste disponible et n'écoute que 127.0.0.1) :
+   - **Windows** : un raccourci « Ma bibliotheque (serveur) » dans le dossier Démarrage
+     (`[Environment]::GetFolderPath("Startup")`). Cible : `pyw.exe`, arguments
+     `"<dossier>\scripts\serveur_bibliotheque.py" --sans-navigateur --permanent`, dossier de travail `<dossier>`.
+   - **macOS** : un LaunchAgent `~/Library/LaunchAgents/fr.bibliotheque.serveur.plist` (`RunAtLoad`) qui lance
+     `python3 <dossier>/scripts/serveur_bibliotheque.py --sans-navigateur --permanent`, puis
+     `launchctl load` sur ce fichier.
+   - **Linux** : un fichier `.desktop` dans `~/.config/autostart/` avec la même commande.
+
+   Démarre-le une première fois, et vérifie qu'il répond (`http://127.0.0.1:8777/api/veille`).
+
 ## Étape 9 — Prise en main (5 minutes)
 Fais une visite guidée, en lui faisant faire chaque geste :
 - **🔎 Recherche** : chercher, ouvrir une fiche, ouvrir le PDF dans la liseuse, surligner une phrase puis la traduire.
