@@ -140,6 +140,13 @@ Explique le choix en 4 lignes :
    - chaque envoi se fait d'abord en essai à blanc (`--test`).
 5. Mets `zotero_actif` à `true`. Avec l'accord de la personne, crée les marqueurs colorés « Lu » et « Wishlist » : la
    première synchronisation (`py scripts/sync_lectures.py`) le fait.
+6. Propose (sans l'imposer) d'alléger la liste des marqueurs : les revues joignent des centaines de mots-clés que
+   Zotero ajoute comme marqueurs « automatiques » (Well-being, Mental health…), qui noient les marqueurs utiles.
+   Rien n'est supprimé, ils restent consultables par la recherche. Si la personne est d'accord :
+   - clic droit dans la zone des marqueurs (en bas à gauche) › décocher « Afficher les marqueurs ajoutés
+     automatiquement » ;
+   - Paramètres › Général › Divers › décocher « Ajouter automatiquement aux documents des marqueurs à partir des
+     mots-clés fournis ».
 
 **Sinon** : `zotero_actif` à `false`.
 
