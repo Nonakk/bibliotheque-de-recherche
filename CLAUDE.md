@@ -85,7 +85,9 @@ simplement, une question à la fois. Il n'a pas besoin de savoir coder : fais le
 - **Règles de la bibliothèque annexe** (`data/veille_registre.json`, vue « 📡 Veille », collection Zotero « Veille » si
   Zotero est relié) :
   1. N'y entrent que les « À lire absolument » et « À garder », avec une pertinence estimée.
-  2. Un article y reste sans limite de temps jusqu'à la décision du chercheur. Après 6 mois, il est seulement signalé.
+  2. **20 articles au plus en veille** (`veille_max`) : après chaque import, « À lire absolument » d'abord puis les plus
+     récents ; les autres passent « mis de côté » (onglet du même nom, récupérables, jamais reproposés). Un article y
+     reste sans limite de temps jusqu'à la décision du chercheur. Après 6 mois, il est seulement signalé.
   3. « Ajouter à ma bibliothèque » : le PDF en accès libre est cherché tout de suite. Sinon, l'article passe en tête de
      « A telecharger (acces universite).md ».
   4. L'intégration (« intègre la veille ») suit **tout** le workflow « nouveaux articles ».

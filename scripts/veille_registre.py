@@ -5,7 +5,12 @@ RÈGLES DE GESTION
 1. Entrée : seuls les articles retenus par le tri mensuel (« À lire absolument », « À garder ») entrent, avec la date
    de la veille, la provenance, la justification du tri et une pertinence ESTIMÉE sur le résumé (4 = à lire
    absolument, 3 = à garder). Les « Hors sujet » n'entrent pas. Un article déjà dans la bibliothèque n'entre pas.
-2. Durée : un article reste « en veille » sans limite de temps, jusqu'à une décision du chercheur. Après 6 mois, il est
+2. Limite : 20 articles « en veille » au maximum (config.json : veille_max). Après chaque import, les mieux placés
+   restent (« À lire absolument » d'abord, puis les veilles les plus récentes) ; les autres passent « mis de côté » :
+   retirés de la collection Zotero Veille (corbeille s'ils ont été créés par l'agent, recréés s'ils reviennent),
+   gardés dans le registre (jamais reproposés par une veille), visibles dans l'onglet « Mis de côté », d'où
+   « Remettre en veille » ou « Ajouter à ma bibliothèque » restent possibles.
+   Durée : un article reste « en veille » sans limite de temps, jusqu'à une décision du chercheur. Après 6 mois, il est
    seulement signalé « ancien » dans la vue Veille (jamais supprimé automatiquement).
 3. Décisions du chercheur (clic droit ou boutons dans la bibliothèque, vue « 📡 Veille ») :
    - « Ajouter à ma bibliothèque » -> statut « à intégrer » : le PDF en accès libre est cherché tout de suite
@@ -23,6 +28,7 @@ RÈGLES DE GESTION
 
 Usage :
   py scripts/veille_registre.py importer sorties/veille/tri_<date>.md   (après le tri mensuel)
+  py scripts/veille_registre.py plafonner                               (limite à 20 en veille)
   py scripts/veille_registre.py zotero [--test]                        (aligne Zotero sur le registre)
   py scripts/veille_registre.py etat                                    (résumé ; liste des « à intégrer »)
   py scripts/veille_registre.py pdf                                     (cherche les PDF libres des « à intégrer »)
@@ -47,7 +53,8 @@ BASE = f"https://api.zotero.org/users/{CONFIG.get('zotero_user_id')}"
 NOM_COLLECTION = "Veille"
 PARENT = CONFIG.get("zotero_parent_veille", "")  # collection parente de « Veille » (vide = au premier niveau)
 DEBUT_AGENT = CONFIG.get("date_installation", "2000-01-01")  # avant : documents du chercheur, jamais à la corbeille
-STATUTS = {"en_veille", "a_integrer", "integre", "ecarte"}
+STATUTS = {"en_veille", "a_integrer", "integre", "ecarte", "reserve"}
+VEILLE_MAX = int(CONFIG.get("veille_max", 20))
 PDF_DIR = RACINE / "articles" / "_nouveaux"
 
 
@@ -138,8 +145,21 @@ def importer(tri):
         e["titre"] = e["titre"] or w.get("title", "")
         e["revue"] = e["revue"] or revue(w)[0]
         e["annee"] = e["annee"] or w.get("publication_year", "")
+    n_reserve = plafonner(reg)
     enregistrer(reg)
-    print(f"{len(nouveaux)} article(s) ajouté(s) à la veille ({len(reg)} au total dans le registre)")
+    print(f"{len(nouveaux)} article(s) ajouté(s) à la veille ({len(reg)} au total dans le registre)"
+          + (f" ; {n_reserve} mis de côté pour rester à {VEILLE_MAX} articles en veille" if n_reserve else ""))
+
+
+def plafonner(reg, maximum=None):
+    """Garde au plus `maximum` articles en veille : « À lire absolument » d'abord, puis les plus récents."""
+    maximum = VEILLE_MAX if maximum is None else maximum
+    en_veille = [e for e in reg.values() if e["statut"] == "en_veille"]
+    en_veille.sort(key=lambda e: (e.get("pertinence_estimee") or 0, max(e.get("veilles") or [e.get("ajoute_le", "")])),
+                   reverse=True)
+    for e in en_veille[maximum:]:
+        e["statut"], e["decision_le"] = "reserve", dt.date.today().isoformat()
+    return max(0, len(en_veille) - maximum)
     return nouveaux
 
 
@@ -284,7 +304,7 @@ def aligner_zotero(test=False, seulement=None):
                 bilan["integres"] += 1
                 if not test:
                     _patch(it, {"collections": nouv})
-            elif e["statut"] == "ecarte" and (col in cols or de_lagent):
+            elif e["statut"] in ("ecarte", "reserve") and (col in cols or de_lagent):
                 bilan["ecartes"] += 1
                 if not test:
                     _patch(it, {"deleted": 1} if de_lagent else {"collections": [c for c in cols if c != col]})
@@ -373,7 +393,7 @@ def etat():
     from collections import Counter
     n = Counter(e["statut"] for e in reg.values())
     print(f"Registre de la veille : {len(reg)} articles — en veille {n['en_veille']}, à intégrer {n['a_integrer']}, "
-          f"intégrés {n['integre']}, écartés {n['ecarte']}")
+          f"intégrés {n['integre']}, écartés {n['ecarte']}, mis de côté {n['reserve']}")
     for e in reg.values():
         if e["statut"] == "a_integrer":
             print(f"  À INTÉGRER : {e['titre'][:90]} — {e.get('doi') or e.get('lien')} — PDF : {e.get('pdf') or 'pas encore cherché'}")
@@ -388,6 +408,12 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["importer"] and len(a) > 1:
         importer(a[1])
+    elif a[:1] == ["plafonner"]:
+        with VERROU:
+            r = charger()
+            n = plafonner(r)
+            enregistrer(r)
+        print(f"{n} article(s) mis de côté ; {VEILLE_MAX} au plus restent en veille")
     elif a[:1] == ["zotero"]:
         print(aligner_zotero(test="--test" in a), "(ESSAI : rien n'a été changé)" if "--test" in a else "")
     elif a[:1] == ["pdf"]:

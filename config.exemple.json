@@ -29,6 +29,7 @@
   "megarevues": ["PLoS ONE", "Scientific Reports", "Frontiers in Psychology"],
   "veille_depuis_jours": 31,
   "veille_suivre_citations_du_corpus": true,
+  "veille_max": 20,
   "veille_auto": {"active": false, "rythme": "mensuel", "jour_heure": "le 1er à 08:00", "decouverte": true,
                   "litterature_grise": [], "theses_archives": true, "integration_auto": false,
                   "note_lecture": {"active": true, "destinataire": "", "langue": "français", "longueur": "une page"},

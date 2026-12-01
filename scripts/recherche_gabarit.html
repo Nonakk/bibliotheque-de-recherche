@@ -914,7 +914,7 @@ if(SERVEUR){ const rafraichir=async()=>{ if(document.hidden||document.getElement
 const SERVEUR=location.protocol.startsWith("http");
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let R=D.V||{}, filtre="en_veille", tri="pertinence", cherche="";
-const NOMS={en_veille:"En veille",a_integrer:"À intégrer",integre:"Intégrés",ecarte:"Écartés",tous:"Tous"};
+const NOMS={en_veille:"En veille",a_integrer:"À intégrer",integre:"Intégrés",ecarte:"Écartés",reserve:"Mis de côté",tous:"Tous"};
 const SIXMOIS=new Date(Date.now()-183*864e5).toISOString().slice(0,10);
 async function charger(){ if(!SERVEUR) return; try{ const r=await fetch("/api/veille",{cache:"no-store"}); if(r.ok) R=await r.json(); }catch(e){} }
 async function decider(cle,statut){
@@ -929,10 +929,11 @@ function carte(e){
   const badges=`<span class="vt-b ${abs?"abs":""}">${esc(e.tri)}</span><span class="vt-b">${esc(e.provenance||"veille")}</span><span class="vt-b">veille du ${esc((e.veilles||[e.ajoute_le]).join(", "))}</span>`+
     (st==="en_veille"&&e.ajoute_le<SIXMOIS?`<span class="vt-b anc">en veille depuis plus de 6 mois</span>`:"")+
     (st==="a_integrer"?`<span class="vt-b int">à intégrer depuis le ${esc(e.decision_le)}</span>`:"")+
-    (st==="integre"?`<span class="vt-b int">dans ta bibliothèque</span>`:"")+(st==="ecarte"?`<span class="vt-b ec">écarté le ${esc(e.decision_le)}</span>`:"");
+    (st==="integre"?`<span class="vt-b int">dans ta bibliothèque</span>`:"")+(st==="ecarte"?`<span class="vt-b ec">écarté le ${esc(e.decision_le)}</span>`:"")+(st==="reserve"?`<span class="vt-b ec">mis de côté le ${esc(e.decision_le)} (veille limitée à 20)</span>`:"");
   const pdf=st==="a_integrer"?`<div class="m">📄 PDF : ${e.pdf?(e.pdf.startsWith("articles/")?"récupéré en accès libre ✓ — Claude en fera la fiche":esc(e.pdf)):"recherche en cours…"}</div>`:"";
   const boutons=(st==="en_veille"?`<button data-vd="a_integrer">➕ Ajouter à ma bibliothèque</button><button data-vd="ecarte">✖ Écarter</button>`:"")+
-    (st==="a_integrer"||st==="ecarte"?`<button data-vd="en_veille">↩ Remettre en veille</button>`:"")+
+    (st==="reserve"?`<button data-vd="a_integrer">➕ Ajouter à ma bibliothèque</button>`:"")+
+    (st==="a_integrer"||st==="ecarte"||st==="reserve"?`<button data-vd="en_veille">↩ Remettre en veille</button>`:"")+
     (e.lien?`<a href="${esc(e.lien)}" target="_blank"><button>🔗 Ouvrir l'article</button></a>`:"")+
     (e.pdf_libre?`<a href="${esc(e.pdf_libre)}" target="_blank"><button>📕 PDF en accès libre</button></a>`:"");
   return `<div class="vt-carte" data-vcle="${esc(e.cle)}"><div class="t">${e.lien?`<a href="${esc(e.lien)}" target="_blank">${esc(e.titre)}</a>`:esc(e.titre)}</div>
@@ -944,7 +945,7 @@ function rendre(){
   const tous=Object.values(R), n=k=>tous.filter(e=>e.statut===k).length;
   document.getElementById("vt-tete").innerHTML=`<div style="display:flex;align-items:center;gap:10px"><button id="vt-ferme">← Retour</button><h2 style="flex:1;margin:0">📡 Veille — ta bibliothèque annexe</h2></div>
    <div class="m" style="color:var(--doux);font-size:13px">Les articles retenus par la veille restent ici tant que tu ne les as pas ajoutés à ta bibliothèque ou écartés. Clic droit sur un article pour décider.</div>
-   <div class="barre">${["en_veille","a_integrer","integre","ecarte","tous"].map(k=>`<button data-vf="${k}" class="${filtre===k?"on":""}">${NOMS[k]} (${k==="tous"?tous.length:n(k)})</button>`).join("")}
+   <div class="barre">${["en_veille","a_integrer","integre","reserve","ecarte","tous"].map(k=>`<button data-vf="${k}" class="${filtre===k?"on":""}">${NOMS[k]} (${k==="tous"?tous.length:n(k)})</button>`).join("")}
    <select id="vt-tri"><option value="pertinence">Trier : pertinence</option><option value="date">Trier : plus récents</option><option value="annee">Trier : année de l'article</option></select>
    <input id="vt-q" placeholder="Chercher (titre, auteur, mot)…" value="${esc(cherche)}"></div>
    <details id="vt-regles"><summary>Comment ça marche</summary>« Ajouter à ma bibliothèque » : je cherche tout de suite le PDF en accès libre (sinon il passe en tête de ta liste « à télécharger avec l'accès université »). Ensuite, quand tu dis à Claude « intègre la veille » (ou à la veille du mois suivant), il fait comme pour tous tes articles : PDF vérifié, fiche de lecture vérifiée, pertinence pour ton projet, classement${(D.P||{}).zotero?", Zotero. Il quitte alors la collection « Veille » de Zotero pour celle de ton projet":""}. « Écarter » le retire de la veille (il ne sera plus jamais reproposé).</details>`;
@@ -954,7 +955,7 @@ function rendreListe(){ const tous=Object.values(R);
   const q=cherche.toLowerCase();
   let vis=tous.filter(e=>(filtre==="tous"||e.statut===filtre)&&(!q||(e.titre+" "+e.auteurs+" "+e.pourquoi+" "+e.revue).toLowerCase().includes(q)));
   vis.sort(tri==="date"?(a,b)=>String(b.ajoute_le).localeCompare(a.ajoute_le):tri==="annee"?(a,b)=>String(b.annee).localeCompare(a.annee):(a,b)=>(b.pertinence_estimee||0)-(a.pertinence_estimee||0)||String(b.ajoute_le).localeCompare(a.ajoute_le));
-  document.getElementById("vt-liste").innerHTML=vis.map(carte).join("")||`<p class="vide">${{en_veille:"Aucun article en attente : la prochaine veille (le 1er du mois) en ajoutera.",a_integrer:"Aucun article en cours d'intégration.",integre:"Aucun article de la veille n'a encore rejoint ta bibliothèque.",ecarte:"Aucun article écarté."}[filtre]||"Rien ici."}</p>`;
+  document.getElementById("vt-liste").innerHTML=vis.map(carte).join("")||`<p class="vide">${{en_veille:"Aucun article en attente : la prochaine veille (le 1er du mois) en ajoutera.",a_integrer:"Aucun article en cours d'intégration.",integre:"Aucun article de la veille n'a encore rejoint ta bibliothèque.",ecarte:"Aucun article écarté.",reserve:"Rien de mis de côté : la veille garde au plus 20 articles, les autres arrivent ici."}[filtre]||"Rien ici."}</p>`;
 }
 async function ouvrir(){ document.getElementById("vt-fond").classList.add("ouvert"); rendre(); await charger(); rendre(); }
 function fermer(){ document.getElementById("vt-fond").classList.remove("ouvert"); }
@@ -974,7 +975,7 @@ document.addEventListener("contextmenu",e=>{
   e.preventDefault(); const x=R[c.dataset.vcle]; if(!x) return;
   menu.dataset.cle=x.cle;
   menu.innerHTML=(x.statut==="en_veille"?`<button data-vm="a_integrer">➕ Ajouter à ma bibliothèque</button><button data-vm="ecarte">✖ Écarter de la veille</button>`:`<button data-vm="en_veille">↩ Remettre en veille</button>`)+
-    (x.statut==="ecarte"?`<button data-vm="a_integrer">➕ Ajouter à ma bibliothèque</button>`:"")+(x.lien?`<button data-vm="ouvrir">🔗 Ouvrir l'article</button>`:"");
+    (x.statut==="ecarte"||x.statut==="reserve"?`<button data-vm="a_integrer">➕ Ajouter à ma bibliothèque</button>`:"")+(x.lien?`<button data-vm="ouvrir">🔗 Ouvrir l'article</button>`:"");
   menu.style.display="block"; menu.style.left=Math.min(e.clientX,innerWidth-menu.offsetWidth-8)+"px"; menu.style.top=Math.min(e.clientY,innerHeight-menu.offsetHeight-8)+"px";
 });
 document.addEventListener("mousedown",e=>{ if(!e.target.closest("#vt-menu")) menu.style.display="none"; });
