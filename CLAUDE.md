@@ -111,6 +111,8 @@ simplement, une question à la fois. Il n'a pas besoin de savoir coder : fais le
   - « Lu » (marqueur vert, touche 1) ;
   - « Wishlist » (orange, touche 2) ;
   - « Mes 3 lignes », avec le bloc « Mes 3 lignes (perso) » de la note « fiche de lecture » (aussi recopié dans la fiche).
+- Avec Zotero, **toujours** : pas de marqueurs automatiques (mots-clés des revues). `py scripts/zotero_reglages.py` les
+  désactive et les masque (fichier `user.js` du profil, relu à chaque démarrage) ; à relancer si la personne s'en plaint.
 
   La synchronisation se fait à l'ouverture de la bibliothèque, à chaque clic, et chaque jour avec la sauvegarde.
 
