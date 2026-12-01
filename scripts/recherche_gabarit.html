@@ -15,7 +15,24 @@ h1{font-size:19px;margin:0 0 2px}
 .sous{color:var(--doux);font-size:13px;margin-bottom:10px}
 #q{width:100%;font-size:18px;padding:12px 14px;border:2px solid var(--ligne);border-radius:10px;background:var(--bg);color:var(--texte);outline:none}
 #q:focus{border-color:var(--accent)}
-.exemples{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+.exemples{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.exemples::before{content:"Essaie :";color:var(--doux);font-size:13px;margin-right:2px}
+.exemples:empty{display:none}
+.recherche-l{display:flex;gap:8px;align-items:stretch}
+.recherche-l #q{flex:1}
+#btn-filtres{white-space:nowrap;border:1.5px solid var(--ligne);border-radius:10px;background:var(--carte);color:var(--accent);font-size:15px;font-weight:600;padding:0 16px;cursor:pointer}
+#btn-filtres[aria-expanded="true"]{background:var(--accent);color:var(--sur-accent,#fff);border-color:var(--accent)}
+#nb-filtres:not(:empty){display:inline-block;margin-left:6px;min-width:20px;border-radius:99px;background:#e67e22;color:#fff;font-size:12px;padding:0 6px}
+#panneau-filtres{margin-top:10px;padding:10px 12px;border:1px solid var(--ligne);border-radius:10px;background:var(--bg);display:flex;flex-direction:column;gap:8px}
+#panneau-filtres[hidden]{display:none}
+.f-ligne{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+.f-lab{min-width:110px;font-weight:600;color:var(--doux);font-size:12.5px;text-transform:uppercase;letter-spacing:.03em}
+.f-aide{color:var(--doux);font-size:12.5px}
+#filtres-raz{border:1px solid var(--ligne);border-radius:8px;background:var(--carte);color:var(--accent);padding:4px 10px;cursor:pointer;font-size:13px}
+.accueil{background:var(--carte);border:1px solid var(--ligne);border-radius:12px;padding:14px 18px;margin:4px 0 16px}
+.accueil h2{font-size:16px;margin:0 0 8px}
+.accueil ol{margin:0;padding-left:20px;line-height:1.7;font-size:14px}
+.accueil .m{color:var(--doux);font-size:13px;margin-top:8px}
 .chip{border:1px solid var(--ligne);background:var(--carte);color:var(--texte);border-radius:999px;padding:3px 10px;font-size:13px;cursor:pointer}
 .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .barre{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;font-size:13px}
@@ -50,14 +67,18 @@ mark{background:var(--surl);color:inherit;border-radius:3px;padding:0 1px}
 <header><div class="centre">
   <h1 id="titre-biblio">📚 Ma bibliothèque de recherche</h1>
   <div class="sous" id="stats"></div>
-  <input id="q" type="search" placeholder="Pose ta question ou tape des mots-clés… — touche / pour revenir ici" autofocus>
+  <div class="recherche-l"><input id="q" type="search" placeholder="Un mot, une question, un auteur… (en français ou en anglais)" autofocus>
+    <button id="btn-filtres" type="button" aria-expanded="false" aria-controls="panneau-filtres">⚙ Filtres<span id="nb-filtres"></span></button></div>
   <div class="exemples" id="exemples"></div>
-  <div class="barre">
-    <span class="onglets"><button data-m="tout" class="on">Tout</button><button data-m="fiche">Fiches</button><button data-m="passage">Passages des PDF</button></span>
-    <span id="themes"></span>
-    <label>Étoiles ≥ <select id="et"><option value="0">toutes</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-    <label>Design <select id="de"><option value="">tous</option></select></label>
-    <label><input type="checkbox" id="fo"> Fondateurs seulement</label>
+  <div id="panneau-filtres" hidden>
+    <div class="f-ligne"><span class="f-lab">Chercher dans</span>
+      <span class="onglets"><button data-m="tout" class="on">Tout</button><button data-m="fiche">Mes fiches</button><button data-m="passage">Le texte des PDF</button></span></div>
+    <div class="f-ligne"><span class="f-lab">Thèmes</span><span id="themes"></span></div>
+    <div class="f-ligne"><span class="f-lab">Affiner</span>
+      <label>Pertinence <select id="et"><option value="0">toutes</option><option value="2">★★ et plus</option><option value="3">★★★ et plus</option><option value="4">★★★★ et plus</option><option value="5">★★★★★</option></select></label>
+      <label>Type d'étude <select id="de"><option value="">tous</option></select></label>
+      <label><input type="checkbox" id="fo"> Articles fondateurs seulement</label></div>
+    <div class="f-ligne"><button id="filtres-raz" type="button">↺ Réinitialiser les filtres</button><span class="f-aide">Les filtres s'appliquent aussitôt.</span></div>
   </div>
 </div></header>
 <main class="centre"><div class="info" id="info"></div><div id="res"></div></main>
@@ -96,7 +117,7 @@ const designs=[...new Set(D.fiches.map(f=>(f.design||"").split(/[.(,;]/)[0].trim
 document.getElementById("de").innerHTML += designs.map(d=>`<option>${d}</option>`).join("");
 const EX=(D.P||{}).exemples||[];
 if((D.P||{}).titre){ document.title=D.P.titre; document.getElementById("titre-biblio").textContent="📚 "+D.P.titre; }
-if(EX.length) document.getElementById("q").placeholder=`Pose ta question ou tape des mots-clés… (ex. ${EX[0]}) — touche / pour revenir ici`;
+if(false) document.getElementById("q").placeholder=`Pose ta question ou tape des mots-clés… (ex. ${EX[0]}) — touche / pour revenir ici`;
 document.getElementById("exemples").innerHTML = EX.map(e=>`<button class="chip ex">${e}</button>`).join("");
 document.querySelectorAll(".ex").forEach(b=>b.onclick=()=>{q.value=b.textContent;lancer()});
 document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{b.classList.toggle("on");b.classList.contains("on")?themesOn.add(b.dataset.t):themesOn.delete(b.dataset.t);lancer()});
@@ -119,9 +140,22 @@ function chercher(idx, exp, brut, texteDe){ let r=idx.search(exp.join(" "),{comb
   // l'expression exacte tapée (entre guillemets ou en plusieurs mots) passe devant
   const phrase=norm(brut).trim(); if(phrase.split(/\s+/).length>1){ r.forEach(x=>{ if(norm(texteDe(x.id)).includes(phrase)) x.score*=50; }); r.sort((a,b)=>b.score-a.score); }
   return r; }
-function lancer(){ document.body.classList.toggle("en-recherche",!!q.value.trim()); const {mots,exp}=requete(q.value); const out=[]; let nf=0,np=0;
-  if(!mots.length){ document.getElementById("info").textContent="Tape un mot-clé ou une question. Les filtres affinent les résultats.";
-    document.getElementById("res").innerHTML = D.fiches.filter(f=>okFiltres(f.theme,f.etoiles,f.design,true)).sort((a,b)=>b.etoiles-a.etoiles).slice(0,40).map(carteFiche([])).join(""); bind(); return; }
+function majFiltres(){ const n=(mode!=="tout"?1:0)+themesOn.size+(+document.getElementById("et").value?1:0)+(document.getElementById("de").value?1:0)+(document.getElementById("fo").checked?1:0);
+  document.getElementById("nb-filtres").textContent=n?String(n):""; }
+document.getElementById("btn-filtres").onclick=()=>{ const p=document.getElementById("panneau-filtres"); p.hidden=!p.hidden;
+  document.getElementById("btn-filtres").setAttribute("aria-expanded",String(!p.hidden)); };
+document.getElementById("filtres-raz").onclick=()=>{ mode="tout"; themesOn.clear();
+  document.querySelectorAll("[data-t]").forEach(b=>b.classList.remove("on"));
+  document.querySelectorAll(".onglets button").forEach(b=>b.classList.toggle("on",b.dataset.m==="tout"));
+  document.getElementById("et").value="0"; document.getElementById("de").value=""; document.getElementById("fo").checked=false; lancer(); };
+function lancer(){ majFiltres(); document.body.classList.toggle("en-recherche",!!q.value.trim()); const {mots,exp}=requete(q.value); const out=[]; let nf=0,np=0;
+  if(!mots.length){ document.getElementById("info").textContent="";
+    document.getElementById("res").innerHTML = `<div class="accueil"><h2>Comment ça marche</h2><ol>
+      <li><b>Tape un mot ou une question</b> dans la barre (en français ou en anglais) : je cherche dans tes fiches et dans le texte de tous tes PDF.</li>
+      <li><b>Clique sur un résultat</b> pour lire la fiche ou ouvrir le PDF, à la bonne page.</li>
+      <li><b>Surligne un passage</b> dans un PDF ou une fiche, puis « 🌐 Traduire ».</li></ol>
+      <div class="m">Les boutons du haut : 📖 tes lectures, 📡 la veille, 📋 les tableaux, 🧭 et 📊 le réseau des références. ⚙ Filtres affine la recherche.</div></div>
+      <div class="info">⭐ Tes fiches les mieux notées</div>` + D.fiches.filter(f=>okFiltres(f.theme,f.etoiles,f.design,true)).sort((a,b)=>b.etoiles-a.etoiles).slice(0,40).map(carteFiche([])).join(""); bind(); return; }
   if(mode!=="passage"){ const r=chercher(idxF,exp,q.value,id=>F[id].titre+" "+F[id].texte).map(x=>F[x.id]).filter(f=>okFiltres(f.theme,f.etoiles,f.design,true)); nf=r.length;
     if(r.length) out.push(`<div class="info">📄 ${r.length} fiche(s)</div>`+r.slice(0,25).map(carteFiche(mots.concat(exp))).join("")); }
   if(mode!=="fiche"){ const r=chercher(idxP,exp,q.value,id=>D.articles[P[id].a].titre+" "+P[id].texte).map(x=>P[x.id]); const par={}, ordre=[];
@@ -433,15 +467,32 @@ function ouvrirCarte(){
     label:nomCourt(d),tip:`${ART[d].titre}\n${ART[d].auteurs} (${ART[d].annee||"?"})`}));
   graphe(noeuds,liens,{chrono,charge:-120,clic:n=>detailArticle(n.id)}); }
 // ----- 3. Explorer -----
-let EX={min:2,cacherBib:true,horsZot:false,q:"",depuis:null,seulSel:false};
+let EX={min:2,cacherBib:true,horsZot:false,q:"",depuis:null,seulSel:false,pre:""};
+// Filtres prédéfinis : réglages + condition supplémentaire sur chaque référence
+const AN_EX=new Date().getFullYear();
+const PRE_EX={
+  incontournables:{lab:"📌 Classiques qui me manquent",aide:"cités par au moins 3 de tes articles, ni dans ta bibliothèque ni dans Zotero",min:3,cacherBib:true,horsZot:true},
+  etoiles:{lab:"⭐ Cités par mes 5 étoiles",aide:"les références des articles les plus importants pour ta thèse",min:1,cacherBib:true,horsZot:false,
+    f:(k)=>(citants[k]||[]).some(d=>((LIB[d]||{}).etoiles||0)>=5)},
+  recents:{lab:"🆕 Récents (5 dernières années)",aide:`publiés depuis ${AN_EX-5}, cités par au moins un de tes articles`,min:1,cacherBib:true,horsZot:false,f:(k)=>(+R[k].annee||0)>=AN_EX-5},
+  syntheses:{lab:"📊 Méta-analyses et revues",aide:"titres qui annoncent une méta-analyse ou une revue",min:1,cacherBib:true,horsZot:false,
+    f:(k)=>/meta-?analy|systematic review|scoping review|\breview\b|revue|synth[eè]se/i.test(R[k].titre||"")},
+  echelles:{lab:"📏 Échelles et validations",aide:"instruments de mesure : échelles, questionnaires, validations",min:1,cacherBib:false,horsZot:false,
+    f:(k)=>/\bscale\b|questionnaire|inventory|validation|psychometric|measure(ment)?\b|échelle|index\b/i.test(R[k].titre||"")},
+  zotero:{lab:"🗂️ Dans Zotero mais sans fiche",aide:"tu les as déjà : à lire ou à faire passer en fiche",min:1,cacherBib:true,horsZot:false,f:(k)=>!!R[k].zot},
+  livres:{lab:"📚 Livres et chapitres",aide:"ouvrages cités par au moins 2 de tes articles",min:2,cacherBib:true,horsZot:false,f:(k)=>/book/.test(R[k].type||"")}
+};
 function ouvrirExplorer(seulSel){
   EX.seulSel=!!seulSel; ouvrirVue("🧭 Explorer — les articles cités dans tes bibliographies");
   const maxNb=Math.max(1,...Object.values(R).map(r=>r.nb||0));
-  $("vue-barre").insertAdjacentHTML("beforeend",`<label>Cités par au moins <select id="ex-min">${[1,2,3,4,5,6,8,10].filter(v=>v<=maxNb).map(v=>`<option ${v===EX.min?"selected":""}>${v}</option>`).join("")}</select> de tes articles</label>
+  $("vue-barre").insertAdjacentHTML("beforeend",`<label>Préréglage <select id="ex-pre"><option value="">— choisir —</option>${Object.entries(PRE_EX).map(([k,p])=>`<option value="${k}" ${EX.pre===k?"selected":""}>${p.lab}</option>`).join("")}</select></label>
+   <label>Cités par au moins <select id="ex-min">${[1,2,3,4,5,6,8,10].filter(v=>v<=maxNb).map(v=>`<option ${v===EX.min?"selected":""}>${v}</option>`).join("")}</select> de tes articles</label>
    <label><input type="checkbox" id="ex-bib" ${EX.cacherBib?"checked":""}> Masquer ce qui est déjà dans ma bibliothèque</label>
    <label><input type="checkbox" id="ex-zot" ${EX.horsZot?"checked":""}> Seulement ce qui n'est pas dans Zotero</label>
    <input type="search" id="ex-q" placeholder="Filtrer (titre, auteur, revue)…" value="${esc(EX.q)}">
    ${EX.depuis?`<button id="ex-tout">Tout ma bibliothèque (au lieu de : ${esc(nomCourt(EX.depuis))})</button>`:""}`);
+  $("ex-pre").onchange=e=>{ const p=PRE_EX[e.target.value]; EX.pre=e.target.value; if(p){ EX.min=p.min; EX.cacherBib=p.cacherBib; EX.horsZot=p.horsZot; EX.depuis=null; }
+    ouvrirExplorer(); if(p) toast(p.lab+" : "+p.aide); };
   $("ex-min").onchange=e=>{EX.min=+e.target.value;remplir();}; $("ex-bib").onchange=e=>{EX.cacherBib=e.target.checked;remplir();};
   $("ex-zot").onchange=e=>{EX.horsZot=e.target.checked;remplir();}; $("ex-q").oninput=e=>{EX.q=e.target.value;remplirListe();};
   if($("ex-tout")) $("ex-tout").onclick=()=>{EX.depuis=null;ouvrirExplorer();};
@@ -451,7 +502,8 @@ function candidats(){
   if(EX.seulSel) return ks.filter(k=>SEL.has(k));
   if(EX.depuis) ks=ART[EX.depuis].liste.filter(l=>l.k).map(l=>l.k);
   return ks.filter(k=>{ const r=R[k]; if(!EX.depuis&&(citants[k]||[]).length<EX.min) return false;
-    if(EX.cacherBib&&libDe(k)) return false; if(EX.horsZot&&r.zot) return false; return true; }); }
+    if(EX.cacherBib&&libDe(k)) return false; if(EX.horsZot&&r.zot) return false;
+    const p=PRE_EX[EX.pre]; if(p&&p.f&&!p.f(k)) return false; return true; }); }
 function remplirListe(){
   const q=EX.q.toLowerCase(); const ks=candidats().filter(k=>{ const r=R[k]; return !q||(r.titre+" "+r.auteurs+" "+r.revue).toLowerCase().includes(q); })
     .sort((a,b)=>(citants[b]||[]).length-(citants[a]||[]).length||(R[b].cites||0)-(R[a].cites||0));
@@ -667,9 +719,15 @@ const servi = location.protocol.startsWith("http") && window.pdfjsLib;
 if(!servi){
   // Page ouverte comme un simple fichier : si le petit serveur tourne (il démarre avec Windows), on y bascule tout seul,
   // pour avoir la liseuse intégrée, la traduction et la synchronisation avec Zotero.
-  const ADRESSE="http://127.0.0.1:8777/"+encodeURIComponent("Recherche dans ma bibliothèque.html")+location.hash;
+  const ADRESSE="http://127.0.0.1:8777/"+encodeURIComponent("Recherche dans ma bibliothèque.html");
   if(location.protocol==="file:"){
-    fetch("http://127.0.0.1:8777/api/veille",{mode:"no-cors",cache:"no-store"}).then(()=>location.replace(ADRESSE)).catch(()=>{});
+    // On teste le serveur en chargeant un de ses scripts (autorisé depuis un fichier, contrairement à fetch)
+    const essai=document.createElement("script");
+    essai.src="http://127.0.0.1:8777/scripts/vendor/minisearch.min.js?essai="+Date.now();
+    essai.onload=()=>{ let emporte="";  // lectures et « Mes 3 lignes » notées en mode fichier : emportées vers le serveur
+      try{ const l=localStorage.getItem("mes_lectures"); if(l&&l!=="{}") emporte="#import="+encodeURIComponent(l); }catch(e){}
+      location.replace(ADRESSE+emporte); };
+    document.head.appendChild(essai);
   }
   const b=document.createElement("div"); b.id="bandeau-local";
   b.innerHTML="Page ouverte comme un simple fichier : les PDF ne s'ouvrent pas dans la liseuse, la traduction et la synchronisation avec Zotero ne marchent pas. "+
@@ -806,7 +864,18 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&$f().classList.con
 const ajouterNav=()=>{ const nav=document.getElementById("nav-vues"); if(!nav) return setTimeout(ajouterNav,200);
   if(!nav.querySelector("#ml-nav")) nav.insertAdjacentHTML("beforeend",'<button id="ml-nav">📖 Mes lectures</button>');
   document.getElementById("ml-nav").onclick=async e=>{ e.stopPropagation(); filtre=Object.values(L).some(x=>x.wishlist)?"wishlist":"a_lire"; liste(); await charger(); liste(); }; };
-ajouterNav(); charger();
+let apport=null;
+if(SERVEUR&&location.hash.startsWith("#import=")){
+  try{ apport=JSON.parse(decodeURIComponent(location.hash.slice(8))); }catch(e){}
+  history.replaceState(null,"",location.pathname); }
+const importer=()=>{ if(!apport) return; let n=0; const maintenant=new Date().toISOString();
+  for(const [d,a] of Object.entries(apport)){ if(!a||typeof a!=="object") continue; const e=L[d]||{}; let change=false;
+    if(a.notes&&a.notes.trim()&&a.notes.trim()!==(e.notes||"").trim()){ e.notes=e.notes&&e.notes.trim()?e.notes.trim()+"\n"+a.notes.trim():a.notes.trim(); change=true; }
+    if(a.lu&&!e.lu){ e.lu=true; e.date=e.date||a.date||auj(); change=true; }
+    if(a.wishlist&&!e.wishlist){ e.wishlist=true; change=true; }
+    if(change){ e.titre=e.titre||a.titre||titreDe(d); e.maj=maintenant; L[d]=e; n++; } }
+  if(n){ sauver(); majBoutons(); toast(`✓ ${n} lecture(s) ou note(s) notées hors serveur récupérées`); } };
+ajouterNav(); charger().then(importer);
 // Synchronisation avec Zotero pendant que la page est ouverte : toutes les minutes (et au retour sur l'onglet)
 if(SERVEUR){ const rafraichir=async()=>{ if(document.hidden||document.getElementById("ml-texte")) return; const avant=JSON.stringify(L); await charger();
     if(JSON.stringify(L)!==avant){ majBoutons(); if($f().classList.contains("ouvert")) liste(); toast("↻ Synchronisé avec Zotero"); } };
@@ -1098,12 +1167,10 @@ select{max-width:100%;text-overflow:ellipsis}header .barre label{max-width:100%;
 header{transition:padding .2s}
 body.compact header{padding:8px 16px 8px;box-shadow:var(--ombre-1)}
 body.compact header h1{font-size:16px}
-body.compact header :is(.sous,#exemples,.barre){display:none}
-body.compact.filtres-ouverts header .barre{display:flex!important}
+body.compact header :is(.sous,#exemples){display:none}
 body.compact header #q{font-size:15px;padding:7px 12px;margin-top:2px}
 body.compact #nav-vues{margin:4px 0 6px}
-#btn-filtres{display:none;margin-left:auto}
-body.compact #btn-filtres{display:inline-flex}
+body.compact #btn-filtres{font-size:13px}
 /* messages d'aide */
 .vide{color:var(--doux);padding:18px 4px;font-size:14px}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--texte);color:var(--carte);padding:9px 16px;border-radius:10px;font-size:14px;z-index:99;display:none;box-shadow:var(--ombre-2)}
@@ -1121,8 +1188,7 @@ body.compact #btn-filtres{display:inline-flex}
     // le bouton Traducteur rejoint la barre des vues (une seule ligne)
     const tr=[...document.querySelectorAll("header button.chip")].find(b=>b.textContent.includes("Traducteur"));
     if(tr&&tr.parentElement!==nav){ tr.style.marginLeft=""; nav.appendChild(tr); }
-    if(!document.getElementById("btn-filtres")){ const b=document.createElement("button"); b.id="btn-filtres"; b.textContent="⚙ Filtres";
-      b.title="Afficher les thèmes et les filtres"; b.onclick=()=>document.body.classList.toggle("filtres-ouverts"); nav.appendChild(b); } };
+  };
   ranger();
 })();
 window.toast=(m)=>{ let t=document.getElementById("toast"); if(!t){ t=document.createElement("div"); t.id="toast"; t.setAttribute("role","status"); document.body.appendChild(t); }
