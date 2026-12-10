@@ -11,6 +11,7 @@ Il permet à la page d'ouvrir les PDF dans sa liseuse intégrée (et donc de les
 - S'arrête tout seul après 3 heures sans utilisation.
 Lancement : double-clic sur « Ouvrir ma bibliothèque.bat » (ou py scripts/serveur_bibliotheque.py).
 """
+import datetime as dt
 import http.server
 import json
 import pathlib
@@ -54,6 +55,15 @@ def autorise(chemin: pathlib.Path) -> bool:
     if len(parties) == 2 and parties[0] == "Tableaux de synthèse" and rel.suffix.lower() == ".xlsx":
         return True  # le classeur de synthèse (bouton « Ouvrir dans Excel » de l'onglet Tableaux)
     return bool(parties) and parties[0] == "articles" and rel.suffix.lower() == ".pdf"
+
+
+def _instant(m):
+    """Heure « maj » -> secondes (avec ou sans fuseau : sans fuseau = heure de l'ordinateur)."""
+    try:
+        d = dt.datetime.fromisoformat(str(m).replace("Z", "+00:00"))
+        return (d if d.tzinfo else d.astimezone()).timestamp()
+    except Exception:
+        return 0.0
 
 
 class Gestionnaire(http.server.SimpleHTTPRequestHandler):
@@ -120,8 +130,15 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
             except Exception:
                 actuel = {}
             for cle, e in donnees.items():
-                if isinstance(e, dict) and (cle not in actuel or str(e.get("maj", "")) >= str(actuel[cle].get("maj", ""))):
+                if not isinstance(e, dict):
+                    continue
+                a = actuel.get(cle)
+                if a is None or _instant(e.get("maj")) >= _instant(a.get("maj")):
+                    if a and a.get("notes") and "notes" not in e:
+                        e = {**e, "notes": a["notes"]}  # « Mes 3 lignes » ne se perdent jamais
                     actuel[cle] = e
+                elif e.get("notes") and e.get("notes") != a.get("notes") and not a.get("notes"):
+                    actuel[cle] = {**a, "notes": e["notes"]}
             tmp = LECTURES.with_suffix(".tmp")
             tmp.write_text(json.dumps(actuel, ensure_ascii=False, indent=1), encoding="utf-8")
             tmp.replace(LECTURES)

@@ -807,7 +807,10 @@ const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 const FICHES={}; (D.fiches||[]).forEach(f=>{ if(f.doi) FICHES[f.doi.toLowerCase()]=f; });
 let L={}, etat="";
 try{ L=JSON.parse(localStorage.getItem(KEY)||"{}"); }catch(e){}
-function fusion(a,b){ const r=Object.assign({},a); for(const k in b){ if(!r[k]||(b[k].maj||"")>=(r[k].maj||"")) r[k]=b[k]; } return r; }
+const tMaj=m=>Date.parse(m||"")||0; // heures comparées pour de vrai (UTC ou heure locale)
+function fusion(a,b){ const r=Object.assign({},a); for(const k in b){ const x=r[k], y=b[k];
+  if(!x||tMaj(y.maj)>=tMaj(x.maj)) r[k]=(x&&x.notes&&!("notes" in y))?Object.assign({},y,{notes:x.notes}):y; // « Mes 3 lignes » ne se perdent jamais
+  else if(y.notes&&!x.notes) r[k]=Object.assign({},x,{notes:y.notes}); } return r; }
 async function charger(){ if(!SERVEUR){ etat="Ouvre la page par « Ouvrir ma bibliothèque » pour que tes lectures soient enregistrées dans ton dossier."; majBoutons(); return; }
   try{ const r=await fetch("/api/lectures",{cache:"no-store"}); if(r.ok){ L=fusion(L,await r.json()); etat=(D.P||{}).zotero?"Enregistré dans ton dossier et relié à Zotero (« Lu », « Wishlist », « Mes 3 lignes »).":"Enregistré dans ton dossier."; } }catch(e){ etat="Serveur injoignable : enregistré seulement dans ce navigateur."; }
   majBoutons(); }
@@ -870,7 +873,8 @@ if(SERVEUR&&location.hash.startsWith("#import=")){
   history.replaceState(null,"",location.pathname); }
 const importer=()=>{ if(!apport) return; let n=0; const maintenant=new Date().toISOString();
   for(const [d,a] of Object.entries(apport)){ if(!a||typeof a!=="object") continue; const e=L[d]||{}; let change=false;
-    if(a.notes&&a.notes.trim()&&a.notes.trim()!==(e.notes||"").trim()){ e.notes=e.notes&&e.notes.trim()?e.notes.trim()+"\n"+a.notes.trim():a.notes.trim(); change=true; }
+    const lg=s=>String(s||"").split("\n").map(l=>l.replace(/^\s*\d+[.)]\s*/,"").trim()).filter(Boolean), deja=new Set(lg(e.notes));
+    if(a.notes&&a.notes.trim()&&!lg(a.notes).every(l=>deja.has(l))){ e.notes=e.notes&&e.notes.trim()?e.notes.trim()+"\n"+a.notes.trim():a.notes.trim(); change=true; }
     if(a.lu&&!e.lu){ e.lu=true; e.date=e.date||a.date||auj(); change=true; }
     if(a.wishlist&&!e.wishlist){ e.wishlist=true; change=true; }
     if(change){ e.titre=e.titre||a.titre||titreDe(d); e.maj=maintenant; L[d]=e; n++; } }

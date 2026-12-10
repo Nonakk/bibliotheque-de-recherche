@@ -138,7 +138,7 @@ def synchroniser(test=False):
     with VERROU:
         lect = _lire(F_LECT, {})
         etat_complet = _lire(F_ETAT, {})
-        maintenant = dt.datetime.now().isoformat(timespec="seconds")
+        maintenant = dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         bilan = {"zotero_vers_biblio": [], "biblio_vers_zotero": [], "retires_biblio": [], "retires_zotero": []}
         nouvel_etat = {}
         for tag, champ in MARQUEURS.items():
