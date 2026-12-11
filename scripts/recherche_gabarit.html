@@ -764,39 +764,133 @@ majSel();
 })();
 </script>
 <!-- ===================== Liseuse PDF intégrée (PDF.js) ===================== -->
+<!-- Surlignage en 8 couleurs (celles de Zotero), soulignement, notes épinglées, commentaires et marqueurs sur chaque
+     surlignage, panneau « Annotations / Notes / Sommaire / Chercher », copie avec citation, mode nuit, reprise de lecture.
+     Tout est relié à Zotero dans les deux sens par le serveur (scripts/annotations_liseuse.py). -->
 <style>
 #lecteur{position:fixed;inset:0;z-index:40;background:#3b3f46;display:none;flex-direction:column}
 #lecteur.ouvert{display:flex}
-#lc-barre{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;background:var(--carte);color:var(--texte);border-bottom:1px solid var(--ligne)}
+#lc-barre{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px;background:var(--carte);color:var(--texte);border-bottom:1px solid var(--ligne)}
 #lc-barre button,#lc-barre a{font-size:13px;border:1px solid var(--ligne);border-radius:8px;padding:4px 10px;background:var(--carte);color:var(--accent);cursor:pointer;text-decoration:none}
+#lc-barre button.on{background:var(--accent);color:var(--sur-accent,#fff);border-color:var(--accent)}
 #lc-titre{flex:1;min-width:160px;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lc-num{width:52px;font-size:13px;padding:3px 6px;border:1px solid var(--ligne);border-radius:6px;background:var(--bg);color:var(--texte);text-align:center}
-#lc-astuce{font-size:12px;color:var(--doux)}
-#lc-pages{flex:1;overflow:auto;padding:16px 0}
+#lc-zoom{font-size:12px;color:var(--doux);min-width:38px;text-align:center}
+#lc-barre .lc-sep{width:1px;height:22px;background:var(--ligne);margin:0 2px}
+#lc-corps{flex:1;display:flex;min-height:0}
+#lc-pages{flex:1;overflow:auto;padding:16px 0;position:relative}
+#lc-pages.pose-note .lc-page{cursor:crosshair}
 .lc-page{position:relative;margin:0 auto 14px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35)}
 .lc-page canvas{position:absolute;inset:0;width:100%;height:100%}
+#lecteur.nuit .lc-page{background:#111}
+#lecteur.nuit .lc-page canvas{filter:invert(.9) hue-rotate(180deg)}
+#lecteur.nuit .lc-r{mix-blend-mode:screen;opacity:.45}
 .textLayer{position:absolute;text-align:initial;inset:0;overflow:hidden;opacity:1;line-height:1;-webkit-text-size-adjust:none;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;z-index:2}
 .textLayer span,.textLayer br{color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0% 0%}
 .textLayer ::selection{background:rgba(30,90,200,.35)}
 .textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:-1;cursor:default;user-select:none}
+.textLayer span.lc-trouve{background:rgba(255,150,0,.45);border-radius:2px}
+.lc-an{position:absolute;inset:0;z-index:1;pointer-events:none}
+.lc-r{position:absolute;mix-blend-mode:multiply;border-radius:2px}
+.lc-r.souligne{background:none!important;border-bottom:2.5px solid}
+.lc-r.choisi{outline:2px solid var(--accent);outline-offset:1px}
+.lc-r.flash{animation:lc-flash 1.2s ease 2}
+@keyframes lc-flash{50%{outline:3px solid #ff8c19;outline-offset:3px}}
+.lc-epingle{position:absolute;z-index:3;width:22px;height:22px;border-radius:5px 5px 5px 0;display:flex;align-items:center;justify-content:center;font-size:13px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.4);pointer-events:auto;border:0;padding:0}
 #lc-msg{color:#eee;text-align:center;padding:40px 16px;font-size:15px}
 #bandeau-local{background:#fde9c9;color:#5a3a00;font-size:13px;padding:8px 16px;text-align:center}
+/* barre d'outils de la sélection et éditeur d'annotation */
+.lc-pop{position:fixed;z-index:52;display:none;background:var(--carte);color:var(--texte);border:1px solid var(--ligne);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:6px}
+#lc-outils{display:none;align-items:center;gap:3px}
+#lc-outils.vu{display:flex}
+.lc-c{width:22px;height:22px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0;flex:none}
+.lc-c:hover,.lc-c.on{border-color:var(--texte)}
+.lc-pop .b{font-size:13px;border:1px solid var(--ligne);border-radius:8px;padding:3px 8px;background:var(--carte);color:var(--accent);cursor:pointer;white-space:nowrap}
+.lc-pop .b.on{background:var(--accent);color:var(--sur-accent,#fff)}
+#lc-edit{width:320px;max-width:calc(100vw - 16px)}
+#lc-edit .cs{display:flex;gap:4px;margin-bottom:6px;flex-wrap:wrap;align-items:center}
+#lc-edit .ext{font-size:13px;max-height:90px;overflow:auto;border-left:4px solid;padding:2px 8px;margin-bottom:6px;color:var(--doux)}
+#lc-edit textarea{width:100%;min-height:80px;box-sizing:border-box;font:14px/1.45 system-ui,sans-serif;border:1px solid var(--ligne);border-radius:8px;padding:6px 8px;background:var(--bg);color:var(--texte)}
+#lc-edit input{width:100%;box-sizing:border-box;margin-top:5px;font-size:13px;border:1px solid var(--ligne);border-radius:8px;padding:5px 8px;background:var(--bg);color:var(--texte)}
+#lc-edit .pied{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;align-items:center}
+#lc-edit .etat{font-size:11.5px;color:var(--doux);margin-top:5px}
+/* panneau latéral */
+#lc-cote{width:360px;max-width:45vw;background:var(--carte);color:var(--texte);border-left:1px solid var(--ligne);display:none;flex-direction:column;min-height:0}
+#lecteur.panneau #lc-cote{display:flex}
+#lc-onglets{display:flex;border-bottom:1px solid var(--ligne)}
+#lc-onglets button{flex:1;border:0;background:none;color:var(--doux);padding:9px 4px;font-size:13px;cursor:pointer;border-bottom:2px solid transparent}
+#lc-onglets button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+#lc-contenu{flex:1;overflow:auto;padding:10px 12px;font-size:14px}
+#lc-contenu .outils{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
+#lc-contenu .outils input[type=search]{flex:1;min-width:120px}
+#lc-contenu button.b{font-size:12.5px;border:1px solid var(--ligne);border-radius:8px;padding:3px 8px;background:var(--carte);color:var(--accent);cursor:pointer}
+.lc-filtre{display:inline-flex;align-items:center;gap:4px;font-size:12px;border:1px solid var(--ligne);border-radius:99px;padding:2px 8px 2px 3px;cursor:pointer;background:var(--carte);color:var(--texte)}
+.lc-filtre.on{border-color:var(--texte);font-weight:600}
+.lc-filtre i{width:13px;height:13px;border-radius:50%;display:inline-block}
+.lc-item{border-left:4px solid;border-radius:6px;background:var(--bg);padding:6px 8px;margin-bottom:7px;cursor:pointer}
+.lc-item:hover{background:var(--survol,var(--accent2))}
+.lc-item .m{font-size:11.5px;color:var(--doux);display:flex;gap:6px;flex-wrap:wrap}
+.lc-item .t{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px}
+.lc-item .co{font-style:italic;margin-top:3px;font-size:13px;white-space:pre-wrap}
+.lc-tag{font-size:11px;background:var(--accent2);color:var(--texte);border-radius:99px;padding:0 7px}
+.lc-note{border:1px solid var(--ligne);border-radius:10px;padding:8px 10px;margin-bottom:9px;font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}
+.lc-note h1,.lc-note h2,.lc-note h3{font-size:15px;margin:4px 0}
+.lc-note p{margin:5px 0}
+.lc-note .m{font-size:11.5px;color:var(--doux)}
+#lc-contenu textarea{width:100%;min-height:110px;box-sizing:border-box;font:14px/1.45 system-ui,sans-serif;border:1px solid var(--ligne);border-radius:8px;padding:6px 8px;background:var(--bg);color:var(--texte)}
+.lc-som a{display:block;padding:3px 0;color:var(--texte);text-decoration:none;font-size:13.5px}
+.lc-som a:hover{color:var(--accent)}
+.lc-som ul{list-style:none;margin:0;padding-left:14px}
+.lc-res{padding:5px 6px;border-radius:6px;cursor:pointer;font-size:13px}
+.lc-res:hover{background:var(--accent2)}
+.lc-res mark{background:rgba(255,150,0,.45);color:inherit}
+.lc-vide{color:var(--doux);font-size:13.5px;padding:8px 2px}
+.lc-leg{display:grid;grid-template-columns:22px 1fr;gap:5px 8px;align-items:center;margin:6px 0 10px}
+.lc-leg input{font-size:13px;border:1px solid var(--ligne);border-radius:6px;padding:3px 6px;background:var(--bg);color:var(--texte)}
+@media (max-width:800px){#lc-cote{position:absolute;right:0;top:48px;bottom:0;max-width:92vw;z-index:5}}
 </style>
 <div id="lecteur" role="dialog" aria-label="Lecture du PDF">
   <div id="lc-barre">
     <button id="lc-fermer">← Retour</button>
     <span id="lc-titre"></span>
-    <button id="lc-prec" title="Page précédente">‹</button><input id="lc-num" type="number" min="1" value="1"><span id="lc-total"></span><button id="lc-suiv" title="Page suivante">›</button>
-    <button id="lc-moins" title="Réduire">−</button><button id="lc-plus" title="Agrandir">+</button>
+    <button id="lc-prec" title="Page précédente (←)">‹</button><input id="lc-num" type="number" min="1" value="1" aria-label="Page"><span id="lc-total"></span><button id="lc-suiv" title="Page suivante (→)">›</button>
+    <span class="lc-sep"></span>
+    <button id="lc-moins" title="Réduire (Ctrl −)">−</button><span id="lc-zoom">100 %</span><button id="lc-plus" title="Agrandir (Ctrl +)">+</button>
+    <button id="lc-largeur" title="Ajuster à la largeur">↔</button>
+    <button id="lc-nuit" title="Mode nuit (pages sombres)">🌙</button>
+    <span class="lc-sep"></span>
+    <button id="lc-epingler" title="Poser une note épinglée : clique ensuite à l'endroit voulu de la page">📌 Note</button>
+    <button id="lc-panneau" title="Annotations, notes, sommaire et recherche (Ctrl+F pour chercher)">☰ Panneau</button>
     <a id="lc-ext" target="_blank" title="Ouvrir le PDF dans un onglet à part">↗</a>
-    <span id="lc-astuce">Surligne puis clic droit → Traduire</span>
   </div>
-  <div id="lc-pages"></div>
+  <div id="lc-corps">
+    <div id="lc-pages"></div>
+    <aside id="lc-cote" aria-label="Panneau de la liseuse">
+      <div id="lc-onglets" role="tablist">
+        <button data-o="annots" class="on">🖍 Annotations</button><button data-o="notes">🗒 Notes</button><button data-o="sommaire">📑 Sommaire</button><button data-o="chercher">🔎 Chercher</button>
+      </div>
+      <div id="lc-contenu"></div>
+    </aside>
+  </div>
 </div>
+<div id="lc-outils" class="lc-pop" role="toolbar" aria-label="Annoter la sélection"></div>
+<div id="lc-edit" class="lc-pop" role="dialog" aria-label="Annotation"></div>
 <script src="scripts/vendor/pdf.min.js"></script>
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+// Nettoie le HTML d'une note Zotero avant de l'afficher (garde la mise en forme et les couleurs, rien d'autre)
+const PERMIS=new Set(["P","H1","H2","H3","H4","H5","H6","UL","OL","LI","B","STRONG","I","EM","U","S","BLOCKQUOTE","BR","SPAN","A","PRE","CODE","TABLE","THEAD","TBODY","TR","TD","TH","SUB","SUP","HR","DIV"]);
+window.nettoyerNote=function(h){ const d=new DOMParser().parseFromString("<div>"+(h||"")+"</div>","text/html");
+  (function n(el){ [...el.children].forEach(c=>{ if(!PERMIS.has(c.tagName)){ c.replaceWith(...(/SCRIPT|STYLE|IFRAME|OBJECT|IMG|SVG/.test(c.tagName)?[]:c.childNodes)); return; }
+    [...c.attributes].forEach(a=>{ const nom=a.name.toLowerCase();
+      if(nom==="style"){ const m=/(background-color|color)\s*:\s*(#[0-9a-f]{3,8}|rgba?\([^)]*\))/gi; const ok=[...a.value.matchAll(m)].map(x=>x[1]+":"+x[2]).join(";"); ok?c.setAttribute("style",ok):c.removeAttribute("style"); }
+      else if(nom==="href"&&c.tagName==="A"&&/^(https?:|zotero:)/i.test(a.value)){ c.setAttribute("target","_blank"); c.setAttribute("rel","noopener"); }
+      else if(!(nom==="target"||nom==="rel")) c.removeAttribute(a.name); });
+    n(c); }); })(d.body.firstChild);
+  return d.body.firstChild.innerHTML; };
 const servi = location.protocol.startsWith("http") && window.pdfjsLib;
 if(!servi){
   // Page ouverte comme un simple fichier : si le petit serveur tourne (il démarre avec Windows), on y bascule tout seul,
@@ -816,49 +910,370 @@ if(!servi){
     "Double-clique sur « Ouvrir ma bibliothèque » (à la racine du dossier), ou <a href=\""+ADRESSE+"\">clique ici</a> si elle est déjà ouverte.";
   document.body.prepend(b); return; }
 pdfjsLib.GlobalWorkerOptions.workerSrc="scripts/vendor/pdf.worker.min.js";
-let doc=null, echelle=1, tailles=[], obs=null, jeton=0;
+
+// ---------- Couleurs (les 8 de Zotero) et leur sens, modifiable par le chercheur ----------
+const COUL=[["#ffd400","Jaune","Important"],["#ff6666","Rouge","Critique, limite, désaccord"],["#5fb236","Vert","Méthode, mesure, échelle"],
+  ["#2ea8e5","Bleu","Définition, concept"],["#a28ae5","Violet","Pour ma thèse"],["#e56eee","Magenta","Citation à reprendre"],
+  ["#f19837","Orange","Résultat chiffré"],["#aaaaaa","Gris","À vérifier"]];
+const legende=()=>Object.assign(Object.fromEntries(COUL.map(c=>[c[0],c[2]])),LS.get("lc_legende",{}));
+const nomCoul=h=>{ const c=COUL.find(x=>x[0]===h); return c?c[1]:h; };
+const fond=(h,a)=>h+(a||"66");
+
+// ---------- État ----------
+let doc=null, echelle=1, tailles=[], obs=null, jeton=0, urlPdf="", relPdf="", etiquettes=null;
+let A={annotations:[],notes:[]}, choisie=null, couleur=LS.get("lc_couleur","#ffd400"), modeSouligne=LS.get("lc_souligne",false);
+let onglet="annots", filtreC=new Set(), filtreTxt="", recherche="", textes={};
+const vues={};  // n° de page -> viewport rendu
 const conteneur=$("lc-pages");
+
 function pageCourante(){ const ps=[...conteneur.children]; const mid=conteneur.scrollTop+conteneur.clientHeight/3;
   for(const p of ps){ if(p.offsetTop+p.offsetHeight>mid) return +p.dataset.n; } return ps.length; }
 async function rendre(div){ if(div.dataset.fait) return; div.dataset.fait="1"; const n=+div.dataset.n, j=jeton;
   const page=await doc.getPage(n); if(j!==jeton) return;
-  const vp=page.getViewport({scale:echelle}); const dpr=Math.min(window.devicePixelRatio||1,2);
+  const vp=page.getViewport({scale:echelle}); vues[n]=vp; const dpr=Math.min(window.devicePixelRatio||1,2);
   const c=document.createElement("canvas"); c.width=Math.floor(vp.width*dpr); c.height=Math.floor(vp.height*dpr); div.appendChild(c);
   await page.render({canvasContext:c.getContext("2d"),viewport:vp,transform:dpr!==1?[dpr,0,0,dpr,0,0]:null}).promise;
   if(j!==jeton) return;
+  const an=document.createElement("div"); an.className="lc-an"; div.appendChild(an); dessiner(n);
   const tl=document.createElement("div"); tl.className="textLayer"; div.appendChild(tl);
   await pdfjsLib.renderTextLayer({textContentSource:page.streamTextContent(),container:tl,viewport:vp}).promise;
-  const fin=document.createElement("div"); fin.className="endOfContent"; tl.appendChild(fin); }
-function construire(versPage){ jeton++; conteneur.innerHTML=""; if(obs) obs.disconnect();
+  const fin=document.createElement("div"); fin.className="endOfContent"; tl.appendChild(fin);
+  if(recherche) marquerTrouves(div); }
+function construire(versPage){ jeton++; conteneur.innerHTML=""; if(obs) obs.disconnect(); for(const k in vues) delete vues[k];
   obs=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting) rendre(e.target); }),{root:conteneur,rootMargin:"900px 0px"});
   tailles.forEach((t,i)=>{ const d=document.createElement("div"); d.className="lc-page"; d.dataset.n=i+1;
     d.style.width=Math.floor(t.w*echelle)+"px"; d.style.height=Math.floor(t.h*echelle)+"px"; d.style.setProperty("--scale-factor",echelle);
     conteneur.appendChild(d); obs.observe(d); });
+  $("lc-zoom").textContent=Math.round(echelle*100)+" %";
   if(versPage) aller(versPage); }
 function aller(n){ n=Math.max(1,Math.min(tailles.length,n|0)); const d=conteneur.children[n-1]; if(d) conteneur.scrollTop=d.offsetTop-8; $("lc-num").value=n; }
+const label=n=>(etiquettes&&etiquettes[n-1])||String(n);
+
+// ---------- Dessin des annotations sur les pages ----------
+function rectsEcran(a,n){ const vp=vues[n]; if(!vp) return [];
+  return (a.position.rects||[]).map(r=>{ const [x1,y1,x2,y2]=vp.convertToViewportRectangle(r);
+    return {l:Math.min(x1,x2),t:Math.min(y1,y2),w:Math.abs(x2-x1),h:Math.abs(y2-y1)}; }); }
+function dessiner(n){ const div=conteneur.children[n-1]; const an=div&&div.querySelector(".lc-an"); if(!an) return;
+  an.innerHTML=""; div.querySelectorAll(".lc-epingle").forEach(e=>e.remove());
+  A.annotations.filter(a=>a.place&&a.position&&a.position.pageIndex===n-1).forEach(a=>{
+    if(a.type==="note"){ const r=rectsEcran(a,n)[0]; if(!r) return; const b=document.createElement("button"); b.className="lc-epingle";
+      b.style.cssText=`left:${r.l}px;top:${r.t}px;background:${a.couleur}`; b.textContent="💬"; b.title=a.commentaire||"Note";
+      b.dataset.an=a.id; div.appendChild(b); return; }
+    if(a.type!=="highlight"&&a.type!=="underline") return;
+    rectsEcran(a,n).forEach(r=>{ const e=document.createElement("div"); e.className="lc-r"+(a.type==="underline"?" souligne":"")+(choisie===a.id?" choisi":"");
+      e.dataset.an=a.id; e.style.cssText=`left:${r.l}px;top:${r.t}px;width:${r.w}px;height:${r.h}px;`+
+        (a.type==="underline"?`border-color:${a.couleur}`:`background:${fond(a.couleur)}`); an.appendChild(e); }); }); }
+const redessiner=()=>{ for(const n in vues) dessiner(+n); };
+
+// ---------- Ouverture / fermeture ----------
 async function ouvrir(url, page, titre){
-  $("lecteur").classList.add("ouvert"); document.body.style.overflow="hidden";
+  $("lecteur").classList.add("ouvert"); document.body.style.overflow="hidden"; urlPdf=url;
+  relPdf=decodeURIComponent(url.split("#")[0]).replace(/^\.?\//,""); A={annotations:[],notes:[]}; for(const k in pages) delete pages[k]; textes={}; recherche=""; choisie=null;
   $("lc-titre").textContent=titre||decodeURIComponent(url.split("/").pop()); $("lc-ext").href=url+(page?"#page="+page:"");
-  conteneur.innerHTML='<div id="lc-msg">Ouverture du PDF…</div>';
+  conteneur.innerHTML='<div id="lc-msg">Ouverture du PDF…</div>'; afficherPanneau();
   try{ doc=await pdfjsLib.getDocument({url}).promise; }catch(e){ conteneur.innerHTML='<div id="lc-msg">Ce PDF ne s\'ouvre pas (fichier déplacé ou abîmé). Essaie le bouton ↗ pour l\'ouvrir dans un onglet.</div>'; return; }
   tailles=[]; for(let i=1;i<=doc.numPages;i++){ const v=(await doc.getPage(i)).getViewport({scale:1}); tailles.push({w:v.width,h:v.height}); }
+  try{ etiquettes=await doc.getPageLabels(); }catch(e){ etiquettes=null; }
   $("lc-total").textContent="/ "+doc.numPages; $("lc-num").max=doc.numPages;
-  echelle=Math.min(2.2,Math.max(0.6,(conteneur.clientWidth-40)/tailles[0].w)); construire(page||1); }
-function fermer(){ $("lecteur").classList.remove("ouvert"); document.body.style.overflow=""; jeton++; if(obs) obs.disconnect(); conteneur.innerHTML=""; if(doc){doc.destroy(); doc=null;} }
-function zoom(f){ const p=pageCourante(); echelle=Math.min(4,Math.max(0.4,echelle*f)); construire(p); }
+  const pos=LS.get("lc_pos",{})[relPdf];
+  echelle=LS.get("lc_echelle",{})[relPdf]||Math.min(2.2,Math.max(0.6,(conteneur.clientWidth-40)/tailles[0].w));
+  construire(page||pos||1);
+  if(!page&&pos>1) toast("Repris là où tu t'étais arrêté : page "+pos);
+  chargerAnnotations(); }
+async function chargerAnnotations(){
+  try{ const r=await fetch("/api/annotations?pdf="+encodeURIComponent(relPdf),{cache:"no-store"}); if(!r.ok) throw 0; A=await r.json(); }
+  catch(e){ A={annotations:[],notes:[],erreur:true}; }
+  redessiner(); afficherPanneau(); relocaliser(); }
+// Annotations faites dans Zotero sur une AUTRE version du PDF : on retrouve le passage par son texte dans ce PDF-ci
+// et on le place au bon endroit (affichage seulement : rien n'est modifié dans Zotero ni dans les fichiers).
+const pages={};
+async function indexPage(n){ if(pages[n]) return pages[n]; const items=(await (await doc.getPage(n)).getTextContent()).items;
+  let s="", map=[]; items.forEach((it,i)=>{ const str=it.str||""; for(let k=0;k<str.length;k++){ const c=normal(str[k]); if(/[a-z0-9]/.test(c)){ s+=c; map.push([i,k]); } } });
+  return pages[n]={s,map,items}; }
+const cleTexte=t=>normal(t).replace(/[^a-z0-9]/g,"");
+function rectsDe(P,deb,fin){ const parItem={}; for(let j=deb;j<fin;j++){ const [i,k]=P.map[j]; const e=parItem[i]||(parItem[i]={a:k,b:k}); e.a=Math.min(e.a,k); e.b=Math.max(e.b,k); }
+  const lignes=[]; Object.entries(parItem).forEach(([i,e])=>{ const it=P.items[i], tr=it.transform, L=Math.max(1,it.str.length);
+    const h=it.height||Math.hypot(tr[2],tr[3])||10, x0=tr[4]+it.width*e.a/L, x1=tr[4]+it.width*(e.b+1)/L, y=tr[5];
+    const r=[x0,y-0.22*h,x1,y+0.9*h]; const l=lignes.find(q=>Math.abs(q[1]-r[1])<h*0.5);
+    if(l){ l[0]=Math.min(l[0],r[0]); l[2]=Math.max(l[2],r[2]); l[1]=Math.min(l[1],r[1]); l[3]=Math.max(l[3],r[3]); } else lignes.push(r); });
+  return lignes.map(r=>r.map(v=>Math.round(v*1000)/1000)); }
+async function relocaliser(){ const d0=doc, aFaire=A.annotations.filter(a=>a.place===false&&a.texte&&(a.type==="highlight"||a.type==="underline")); if(!aFaire.length) return;
+  let n=0;
+  for(const a of aFaire){ if(doc!==d0) return; const cle=cleTexte(a.texte); if(cle.length<4) continue;
+    const p0=(a.position&&a.position.pageIndex||0)+1, ordre=[p0]; for(let k=1;k<=doc.numPages;k++){ if(p0-k>=1) ordre.push(p0-k); if(p0+k<=doc.numPages) ordre.push(p0+k); }
+    for(const p of ordre.slice(0,doc.numPages)){ const P=await indexPage(p); let deb=P.s.indexOf(cle), fin=deb+cle.length;
+      if(deb<0&&cle.length>50){ deb=P.s.indexOf(cle.slice(0,40)); const f2=deb>=0?P.s.indexOf(cle.slice(-40),deb):-1; fin=f2>=0&&f2-deb<cle.length*1.5?f2+40:-1; if(fin<0) deb=-1; }
+      if(deb>=0){ a.position={pageIndex:p-1,rects:rectsDe(P,deb,fin)}; a.place=true; a.relocalise=true; n++; break; } } }
+  if(doc!==d0) return; redessiner(); afficherPanneau();
+  if(n) toast(`${n} surlignage(s) de Zotero replacé(s) sur cette version du PDF`); }
+function fermer(){ $("lecteur").classList.remove("ouvert"); document.body.style.overflow=""; jeton++; if(obs) obs.disconnect(); conteneur.innerHTML=""; if(doc){doc.destroy(); doc=null;}
+  cacherPops(); document.dispatchEvent(new CustomEvent("liseuse-fermee")); }
+function zoom(f,abs){ const p=pageCourante(); echelle=abs||Math.min(4,Math.max(0.4,echelle*f)); const z=LS.get("lc_echelle",{}); z[relPdf]=echelle; LS.set("lc_echelle",z); construire(p); }
 $("lc-fermer").onclick=fermer; $("lc-plus").onclick=()=>zoom(1.15); $("lc-moins").onclick=()=>zoom(1/1.15);
+$("lc-largeur").onclick=()=>zoom(0,Math.min(4,(conteneur.clientWidth-40)/tailles[pageCourante()-1].w));
 $("lc-prec").onclick=()=>aller(pageCourante()-1); $("lc-suiv").onclick=()=>aller(pageCourante()+1);
 $("lc-num").onchange=()=>aller(+$("lc-num").value);
-conteneur.addEventListener("scroll",()=>{ if(document.activeElement!==$("lc-num")) $("lc-num").value=pageCourante(); },{passive:true});
+$("lc-nuit").onclick=()=>{ const on=$("lecteur").classList.toggle("nuit"); $("lc-nuit").classList.toggle("on",on); LS.set("lc_nuit",on); };
+if(LS.get("lc_nuit",false)){ $("lecteur").classList.add("nuit"); $("lc-nuit").classList.add("on"); }
+$("lc-panneau").onclick=()=>{ const on=$("lecteur").classList.toggle("panneau"); $("lc-panneau").classList.toggle("on",on); LS.set("lc_panneau",on); if(on) afficherPanneau();
+  if(doc&&!LS.get("lc_echelle",{})[relPdf]) setTimeout(()=>{ const p=pageCourante(); echelle=Math.min(2.2,Math.max(0.6,(conteneur.clientWidth-40)/tailles[0].w)); construire(p); },0); };
+if(LS.get("lc_panneau",false)){ $("lecteur").classList.add("panneau"); $("lc-panneau").classList.add("on"); }
+let tempoPos; conteneur.addEventListener("scroll",()=>{ if(document.activeElement!==$("lc-num")) $("lc-num").value=pageCourante();
+  cacherPops(true); clearTimeout(tempoPos); tempoPos=setTimeout(()=>{ if(!relPdf||!doc) return; const p=LS.get("lc_pos",{}); p[relPdf]=pageCourante(); LS.set("lc_pos",p); },400); },{passive:true});
+
+// ---------- Sélection -> rectangles PDF ----------
+function selectionSurPage(){ const s=getSelection(); if(!s.rangeCount||s.isCollapsed) return null;
+  const r=s.getRangeAt(0); let n=r.startContainer; if(n.nodeType!==1) n=n.parentElement; const div=n&&n.closest(".lc-page"); if(!div) return null;
+  const texte=s.toString().replace(/\s+/g," ").trim(); if(!texte) return null;
+  const n0=+div.dataset.n, vp=vues[n0]; if(!vp) return null; const b=div.getBoundingClientRect();
+  let rs=[...r.getClientRects()].filter(x=>x.width>1&&x.height>1&&x.top<b.bottom&&x.bottom>b.top)
+    .map(x=>({l:x.left-b.left,t:x.top-b.top,r:x.right-b.left,b:x.bottom-b.top})).sort((p,q)=>p.t-q.t||p.l-q.l);
+  const lignes=[]; rs.forEach(x=>{ const L=lignes.find(y=>Math.min(y.b,x.b)-Math.max(y.t,x.t)>0.5*Math.min(y.b-y.t,x.b-x.t));
+    if(L){ L.l=Math.min(L.l,x.l); L.r=Math.max(L.r,x.r); L.t=Math.min(L.t,x.t); L.b=Math.max(L.b,x.b); } else lignes.push({...x}); });
+  const rects=lignes.map(x=>{ const [x1,y1]=vp.convertToPdfPoint(x.l,x.t), [x2,y2]=vp.convertToPdfPoint(x.r,x.b);
+    return [Math.min(x1,x2),Math.min(y1,y2),Math.max(x1,x2),Math.max(y1,y2)].map(v=>Math.round(v*1000)/1000); });
+  if(!rects.length) return null;
+  // position dans le texte de la page (pour l'ordre des annotations, comme Zotero)
+  let off=0; const tl=div.querySelector(".textLayer"); let sp=r.startContainer.nodeType===1?r.startContainer:r.startContainer.parentElement;
+  if(tl) for(const e of tl.querySelectorAll("span")){ if(e===sp||e.contains(r.startContainer)){ off+=r.startOffset; break; } off+=e.textContent.length; }
+  const haut=Math.max(0,Math.round(tailles[n0-1].h-Math.max(...rects.map(x=>x[3]))));
+  return {page:n0, texte, rects, tri:`${String(n0-1).padStart(5,"0")}|${String(Math.min(off,999999)).padStart(6,"0")}|${String(Math.min(haut,99999)).padStart(5,"0")}`}; }
+
+// ---------- Citation APA courte ----------
+function citation(){ const f=(D.fiches||[]).find(x=>x.doi&&A.doi&&x.doi.toLowerCase()===A.doi); let au=A.auteur||"", an=A.annee||"s.d.";
+  if(f&&f.apa){ const m=/^(.*?)\((\d{4}[a-z]?)/.exec(f.apa); if(m){ an=m[2]; const noms=[...m[1].matchAll(/([A-ZÀ-Ý][^,&()]*?),\s*(?:[A-ZÀ-Ý]\.\s*-?)+/g)].map(x=>x[1].trim());
+    if(noms.length===1) au=noms[0]; else if(noms.length===2) au=noms[0]+" & "+noms[1]; else if(noms.length>2) au=noms[0]+" et al."; } }
+  return {au:au||"?", an}; }
+const avecCitation=a=>{ const c=citation(); return `« ${a.texte} » (${c.au}, ${c.an}, p. ${a.page_label||"?"})`; };
+const copier=t=>{ navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>toast("✓ Copié"),()=>toast("⚠ Copie impossible")); };
+
+// ---------- Enregistrement (serveur -> Zotero) ----------
+async function envoyer(action, a){
+  try{ const r=await fetch("/api/annotations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pdf:relPdf,action,annotation:a})});
+    const j=await r.json(); if(!j.ok) throw j;
+    toast(action==="supprimer"?"✓ Supprimé":j.zotero?"✓ Enregistré dans Zotero":(j.piece_zotero===false?"✓ Enregistré (ce PDF n'est pas dans Zotero : gardé dans la bibliothèque)":"✓ Enregistré ; partira vers Zotero dès que possible"));
+    return j; }catch(e){ toast("⚠ Non enregistré : le serveur de la bibliothèque ne répond pas"); return null; } }
+async function creer(type, sel, coul, commentaire){
+  const a={type, couleur:coul, texte:type==="note"?"":sel.texte, commentaire:commentaire||"", page_label:label(sel.page), tri:sel.tri,
+    position:{pageIndex:sel.page-1, rects:sel.rects}, tags:[]};
+  const tmp={...a,id:"tmp"+Date.now(),place:true,en_attente:true,source:"liseuse"}; A.annotations.push(tmp); dessiner(sel.page); afficherPanneau();
+  const j=await envoyer("creer",a); A.annotations=A.annotations.filter(x=>x!==tmp);
+  if(j&&j.annotation){ A.annotations.push(j.annotation); A.annotations.sort((p,q)=>(p.tri||"").localeCompare(q.tri||"")); }
+  dessiner(sel.page); afficherPanneau(); return j&&j.annotation; }
+async function modifier(a, champs){ Object.assign(a,champs); redessiner(); afficherPanneau();
+  const j=await envoyer("modifier",{id:a.id,...champs}); if(j&&j.annotation) Object.assign(a,{...j.annotation,id:a.id}); }
+async function supprimer(a){ A.annotations=A.annotations.filter(x=>x!==a); choisie=null; redessiner(); afficherPanneau(); cacherPops(); await envoyer("supprimer",{id:a.id}); }
+
+// ---------- Barre d'outils de la sélection ----------
+const outils=$("lc-outils");
+function cacherPops(saufEdit){ outils.classList.remove("vu"); outils.style.display="none"; if(!saufEdit){ $("lc-edit").style.display="none"; if(choisie){ choisie=null; redessiner(); } } }
+function placer(el,x,y){ el.style.display=el===outils?"flex":"block"; if(el===outils) el.classList.add("vu"); const w=el.offsetWidth,h=el.offsetHeight;
+  el.style.left=Math.max(8,Math.min(x-w/2,innerWidth-w-8))+"px"; el.style.top=(y-h-10<8?Math.min(y+18,innerHeight-h-8):y-h-10)+"px"; }
+function montrerOutils(e){ const sel=selectionSurPage(); if(!sel){ outils.style.display="none"; return; }
+  const leg=legende();
+  outils.innerHTML=COUL.map(c=>`<button class="lc-c${c[0]===couleur?" on":""}" data-c="${c[0]}" style="background:${c[0]}" title="${esc(c[1]+" : "+leg[c[0]])}" aria-label="${esc((modeSouligne?"Souligner en ":"Surligner en ")+c[1].toLowerCase()+" ("+leg[c[0]]+")")}"></button>`).join("")+
+    `<button class="b${modeSouligne?" on":""}" data-o="mode" title="Basculer surligner / souligner">${modeSouligne?"U̲ Souligner":"🖍 Surligner"}</button>`+
+    `<button class="b" data-o="com" title="Surligner et écrire un commentaire">💬</button><button class="b" data-o="cop" title="Copier le texte">📋</button>`+
+    `<button class="b" data-o="cit" title="Copier avec la citation (Auteur, année, p. X)">❝</button><button class="b" data-o="tr" title="Traduire en français">🌐</button>`;
+  const pp=$("tr-pop"); outils._trad=pp&&pp.onclick; if(pp) pp.style.display="none";
+  outils._sel=sel; placer(outils,e.clientX,e.clientY); }
+outils.addEventListener("mousedown",e=>e.preventDefault());
+outils.addEventListener("click",async e=>{ const b=e.target.closest("button"); if(!b) return; const sel=outils._sel; if(!sel) return;
+  if(b.dataset.c){ couleur=b.dataset.c; LS.set("lc_couleur",couleur); outils.style.display="none"; getSelection().removeAllRanges(); await creer(modeSouligne?"underline":"highlight",sel,couleur); return; }
+  const o=b.dataset.o;
+  if(o==="mode"){ modeSouligne=!modeSouligne; LS.set("lc_souligne",modeSouligne); b.classList.toggle("on",modeSouligne); b.textContent=modeSouligne?"U̲ Souligner":"🖍 Surligner"; return; }
+  if(o==="cop"){ copier(sel.texte); return; }
+  if(o==="cit"){ copier(avecCitation({texte:sel.texte,page_label:label(sel.page)})); return; }
+  if(o==="tr"){ outils.style.display="none"; if(outils._trad) outils._trad(); return; }
+  if(o==="com"){ outils.style.display="none"; const r=b.getBoundingClientRect(); getSelection().removeAllRanges();
+    const a=await creer(modeSouligne?"underline":"highlight",sel,couleur); if(a){ const x=A.annotations.find(y=>y.id===a.id); if(x) editer(x,r.left,r.bottom,true); } } });
+document.addEventListener("mouseup",e=>{ if(!$("lecteur").classList.contains("ouvert")||e.button!==0||e.target.closest(".lc-pop,#lc-barre,#lc-cote")) return;
+  setTimeout(()=>{ if(getSelection().isCollapsed) return; montrerOutils(e); },30); });
+
+// ---------- Éditeur d'une annotation (clic sur un surlignage ou une note) ----------
+function editer(a,x,y,focus){ choisie=a.id; redessiner(); outils.style.display="none"; const leg=legende(), ed=$("lc-edit");
+  const lu=a.place===false?"<div class=\"etat\">Faite dans Zotero sur une autre version du PDF (par ex. une traduction) : passage introuvable dans celui-ci, elle n'est pas placée sur la page.</div>":a.relocalise?"<div class=\"etat\">Faite dans Zotero sur une autre version du PDF : replacée ici d'après son texte.</div>":"";
+  ed.innerHTML=`<div class="cs">${COUL.map(c=>`<button class="lc-c${c[0]===a.couleur?" on":""}" data-c="${c[0]}" style="background:${c[0]}" title="${esc(c[1]+" : "+leg[c[0]])}" aria-label="${esc(c[1])}"></button>`).join("")}
+      <span style="font-size:12px;color:var(--doux);margin-left:4px">${esc(leg[a.couleur]||"")}</span></div>
+    ${a.texte?`<div class="ext" style="border-color:${a.couleur}">${esc(a.texte)}</div>`:""}
+    <textarea placeholder="${a.type==="note"?"Ta note…":"Ton commentaire sur ce passage…"}" aria-label="Commentaire">${esc(a.commentaire)}</textarea>
+    <input placeholder="Marqueurs, séparés par des virgules (ex. PES, à citer)" value="${esc((a.tags||[]).join(", "))}" aria-label="Marqueurs">
+    <div class="pied"><button class="b" data-o="ok">✓ Enregistrer</button>${a.texte?'<button class="b" data-o="cop" title="Copier le texte">📋</button><button class="b" data-o="cit" title="Copier avec la citation">❝</button>':""}
+      <button class="b" data-o="sup" title="Supprimer l'annotation (aussi dans Zotero)">🗑</button><button class="b" data-o="x">Fermer</button></div>
+    <div class="etat">p. ${esc(a.page_label||"?")} · ${a.type==="underline"?"soulignement":a.type==="note"?"note épinglée":"surlignage"} · ${a.en_attente&&A.zotero&&A.piece_zotero?"en route vers Zotero":a.source==="zotero"?"dans Zotero":"dans la bibliothèque"}</div>${lu}`;
+  ed._a=a; placer(ed,x,y); if(focus) ed.querySelector("textarea").focus(); }
+$("lc-edit").addEventListener("click",async e=>{ const b=e.target.closest("button"); if(!b) return; const ed=$("lc-edit"), a=ed._a; if(!a) return;
+  if(b.dataset.c){ ed.querySelectorAll(".lc-c").forEach(x=>x.classList.toggle("on",x===b)); await modifier(a,{couleur:b.dataset.c}); return; }
+  const o=b.dataset.o;
+  if(o==="ok"){ const com=ed.querySelector("textarea").value, tags=ed.querySelector("input").value.split(",").map(t=>t.trim()).filter(Boolean);
+    ed.style.display="none"; choisie=null; await modifier(a,{commentaire:com,tags}); }
+  if(o==="cop") copier(a.texte); if(o==="cit") copier(avecCitation(a));
+  if(o==="sup") await supprimer(a); if(o==="x"){ ed.style.display="none"; choisie=null; redessiner(); } });
+$("lc-edit").addEventListener("keydown",e=>{ if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); $("lc-edit").querySelector('[data-o="ok"]').click(); } });
+function annotationSous(div,x,y){ const n=+div.dataset.n; const b=div.getBoundingClientRect(); const px=x-b.left, py=y-b.top;
+  return A.annotations.filter(a=>a.place&&a.position&&a.position.pageIndex===n-1&&a.type!=="note")
+    .find(a=>rectsEcran(a,n).some(r=>px>=r.l-1&&px<=r.l+r.w+1&&py>=r.t-2&&py<=r.t+r.h+2)); }
+conteneur.addEventListener("click",async e=>{ const ep=e.target.closest(".lc-epingle"); if(ep){ const a=A.annotations.find(x=>x.id===ep.dataset.an); if(a) editer(a,e.clientX,e.clientY); return; }
+  const div=e.target.closest(".lc-page"); if(!div) return;
+  if(conteneur.classList.contains("pose-note")){ conteneur.classList.remove("pose-note"); $("lc-epingler").classList.remove("on");
+    const n=+div.dataset.n, vp=vues[n]; if(!vp) return; const b=div.getBoundingClientRect(); const [x,y]=vp.convertToPdfPoint(e.clientX-b.left,e.clientY-b.top);
+    const r=[x-11,y-11,x+11,y+11].map(v=>Math.round(v*1000)/1000);
+    const haut=Math.max(0,Math.round(tailles[n-1].h-r[3]));
+    const a=await creer("note",{page:n,texte:"",rects:[r],tri:`${String(n-1).padStart(5,"0")}|000000|${String(haut).padStart(5,"0")}`},couleur,"");
+    if(a){ const z=A.annotations.find(q=>q.id===a.id); if(z) editer(z,e.clientX,e.clientY,true); } return; }
+  if(!getSelection().isCollapsed) return; const a=annotationSous(div,e.clientX,e.clientY); if(a) editer(a,e.clientX,e.clientY); else cacherPops(); });
+conteneur.addEventListener("mousemove",e=>{ const div=e.target.closest(".lc-page"); if(!div||!A.annotations.length) return;
+  const tl=div.querySelector(".textLayer"); if(tl) tl.style.cursor=annotationSous(div,e.clientX,e.clientY)?"pointer":""; },{passive:true});
+$("lc-epingler").onclick=()=>{ const on=conteneur.classList.toggle("pose-note"); $("lc-epingler").classList.toggle("on",on); if(on) toast("Clique à l'endroit de la page où poser ta note"); };
+document.addEventListener("mousedown",e=>{ if(!$("lecteur").classList.contains("ouvert")) return;
+  if(!e.target.closest("#lc-outils")) outils.style.display="none";
+  if(!e.target.closest("#lc-edit,.lc-epingle,.lc-page,#lc-cote")&&$("lc-edit").style.display==="block"){ $("lc-edit").style.display="none"; choisie=null; redessiner(); } });
+
+// ---------- Panneau latéral ----------
+$("lc-onglets").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; onglet=b.dataset.o; afficherPanneau(); };
+function ouvrirOnglet(o){ onglet=o; if(!$("lecteur").classList.contains("panneau")) $("lc-panneau").click(); else afficherPanneau(); }
+const normal=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+function annotsFiltrees(){ const q=normal(filtreTxt);
+  return A.annotations.filter(a=>(!filtreC.size||filtreC.has(a.couleur))&&(!q||normal(a.texte+" "+a.commentaire+" "+(a.tags||[]).join(" ")).includes(q))); }
+function afficherPanneau(){ if(!$("lecteur").classList.contains("panneau")) return;
+  document.querySelectorAll("#lc-onglets button").forEach(b=>b.classList.toggle("on",b.dataset.o===onglet));
+  const nA=A.annotations.length, nN=(A.notes||[]).length;
+  $("lc-onglets").querySelector('[data-o="annots"]').textContent="🖍 Annotations"+(nA?` (${nA})`:"");
+  $("lc-onglets").querySelector('[data-o="notes"]').textContent="🗒 Notes"+(nN?` (${nN})`:"");
+  const c=$("lc-contenu"), leg=legende();
+  if(onglet==="annots"){ const presentes=[...new Set(A.annotations.map(a=>a.couleur))];
+    const L=annotsFiltrees();
+    c.innerHTML=`<div class="outils"><input type="search" id="lc-fil" placeholder="Chercher dans mes annotations" value="${esc(filtreTxt)}"></div>
+      <div class="outils">${presentes.map(h=>`<span class="lc-filtre${filtreC.has(h)?" on":""}" data-f="${h}" role="button" tabindex="0" title="${esc(leg[h]||"")}"><i style="background:${h}"></i>${esc(leg[h]||nomCoul(h))}</span>`).join("")}</div>
+      <div class="outils"><button class="b" id="lc-vers-note" title="Crée dans Zotero une note avec les annotations affichées (comme « Ajouter une note à partir des annotations »)">🗒 Créer une note</button>
+        <button class="b" id="lc-md" title="Copier les annotations affichées, avec les citations">📋 Tout copier</button><button class="b" id="lc-leg">🎨 Mes couleurs</button></div>
+      <div id="lc-leg-boite" hidden></div>
+      ${A.erreur?'<div class="lc-vide">Le serveur de la bibliothèque ne répond pas : les annotations ne peuvent pas être chargées.</div>':""}
+      ${L.length?L.map(a=>`<div class="lc-item" data-an="${esc(a.id)}" style="border-color:${a.couleur}" tabindex="0">
+        <div class="m"><span>p. ${esc(a.page_label||"?")}</span><span>${a.type==="underline"?"soulignement":a.type==="note"?"📌 note":a.type==="highlight"?"":esc(a.type)}</span>
+          ${a.en_attente&&A.zotero&&A.piece_zotero?"<span>⏳ en route vers Zotero</span>":""}${a.place===false?"<span>autre version du PDF</span>":""}</div>
+        ${a.texte?`<div class="t">${esc(a.texte)}</div>`:""}${a.commentaire?`<div class="co">💬 ${esc(a.commentaire)}</div>`:""}
+        ${(a.tags||[]).length?`<div class="m" style="margin-top:3px">${a.tags.map(t=>`<span class="lc-tag">${esc(t)}</span>`).join("")}</div>`:""}</div>`).join("")
+       :`<div class="lc-vide">${nA?"Aucune annotation ne correspond au filtre.":"Pas encore d'annotation. Sélectionne un passage du PDF, puis choisis une couleur. Clique sur un surlignage pour le commenter ; 📌 Note pose une note n'importe où sur la page. Tout part aussi dans Zotero, et ce que tu annotes dans Zotero apparaît ici."}</div>`}`;
+    const fi=$("lc-fil"); fi.oninput=()=>{ filtreTxt=fi.value; const p=fi.selectionStart; afficherPanneau(); const n=$("lc-fil"); n.focus(); n.setSelectionRange(p,p); };
+    c.querySelectorAll(".lc-filtre").forEach(f=>f.onclick=()=>{ const h=f.dataset.f; filtreC.has(h)?filtreC.delete(h):filtreC.add(h); afficherPanneau(); });
+    c.querySelectorAll(".lc-item").forEach(it=>{ const go=()=>{ const a=A.annotations.find(x=>x.id===it.dataset.an); if(a) allerA(a); }; it.onclick=go; it.onkeydown=e=>{ if(e.key==="Enter") go(); }; });
+    $("lc-md").onclick=()=>copier(L.map(a=>(a.texte?avecCitation(a):`(p. ${a.page_label})`)+(a.commentaire?`\n   → ${a.commentaire}`:"")).join("\n\n"));
+    $("lc-vers-note").onclick=()=>noteDepuisAnnotations(L);
+    $("lc-leg").onclick=()=>{ const bx=$("lc-leg-boite"); bx.hidden=!bx.hidden; if(bx.hidden) return;
+      bx.innerHTML=`<div class="lc-vide" style="padding:0 0 4px">Donne un sens à chaque couleur (comme un code couleur de lecture) :</div><div class="lc-leg">${COUL.map(c=>`<i style="background:${c[0]};width:18px;height:18px;border-radius:50%;display:block"></i><input data-l="${c[0]}" value="${esc(leg[c[0]])}" aria-label="Sens du ${c[1].toLowerCase()}">`).join("")}</div>`;
+      bx.querySelectorAll("input").forEach(i=>i.onchange=()=>{ const l=LS.get("lc_legende",{}); l[i.dataset.l]=i.value.trim()||COUL.find(c=>c[0]===i.dataset.l)[2]; LS.set("lc_legende",l); toast("✓ Enregistré"); }); };
+  }
+  if(onglet==="notes"){ const N=A.notes||[];
+    c.innerHTML=`<div class="lc-vide" style="padding-top:0">Tes notes Zotero sur cet article (celles de l'agent ne sont pas montrées).</div>
+      ${N.length?N.map(n=>`<div class="lc-note"><div class="m">${esc((n.maj||"").slice(0,16).replace("T"," "))}${n.en_attente?" · ⏳ en route vers Zotero":""}</div>${nettoyerNote(n.html)}</div>`).join(""):'<div class="lc-vide">Aucune note pour l\'instant.</div>'}
+      <h4 style="margin:12px 0 6px">Nouvelle note</h4><textarea id="lc-nv" placeholder="Écris ta note : elle sera créée dans Zotero, rattachée à cet article."></textarea>
+      <div class="outils" style="margin-top:6px"><button class="b" id="lc-nv-ok">✓ Créer la note dans Zotero</button><button class="b" id="lc-nv-an">🗒 Note à partir de mes annotations</button></div>`;
+    $("lc-nv-ok").onclick=async()=>{ const t=$("lc-nv").value.trim(); if(!t) return toast("Écris d'abord ta note");
+      await creerNote(t.split(/\n{2,}/).map(p=>"<p>"+esc(p).replace(/\n/g,"<br>")+"</p>").join("")); };
+    $("lc-nv-an").onclick=()=>noteDepuisAnnotations(A.annotations); }
+  if(onglet==="sommaire") afficherSommaire(c);
+  if(onglet==="chercher"){ c.innerHTML=`<div class="outils"><input type="search" id="lc-q" placeholder="Mot ou expression dans ce PDF" value="${esc(recherche)}"><button class="b" id="lc-q-ok">Chercher</button></div><div id="lc-q-res"></div>`;
+    const q=$("lc-q"); q.onkeydown=e=>{ if(e.key==="Enter") chercherPdf(q.value); }; $("lc-q-ok").onclick=()=>chercherPdf(q.value); if(recherche) chercherPdf(recherche); setTimeout(()=>q.focus(),0); } }
+function allerA(a){ const n=a.position.pageIndex+1; aller(n); if(!a.place) return;
+  const t=setInterval(()=>{ const div=conteneur.children[n-1]; const el=div&&div.querySelector(`[data-an="${CSS.escape(a.id)}"]`);
+    if(el){ clearInterval(t); conteneur.scrollTop=div.offsetTop+el.offsetTop-conteneur.clientHeight/3; div.querySelectorAll(`[data-an="${CSS.escape(a.id)}"]`).forEach(x=>{ x.classList.add("flash"); setTimeout(()=>x.classList.remove("flash"),2600); }); } },120);
+  setTimeout(()=>clearInterval(t),4000); }
+async function creerNote(h){ try{ const r=await fetch("/api/notes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pdf:relPdf,html:h})});
+    const j=await r.json(); if(!j.ok) return toast("⚠ "+(j.erreur||"Note non créée"));
+    (A.notes=A.notes||[]).push(j.note); onglet="notes"; afficherPanneau(); toast("✓ Note créée dans Zotero"); }catch(e){ toast("⚠ Le serveur de la bibliothèque ne répond pas"); } }
+function noteDepuisAnnotations(L){ L=L.filter(a=>a.texte||a.commentaire); if(!L.length) return toast("Aucune annotation à mettre dans la note");
+  const c=citation(), date=new Date().toLocaleString("fr-FR");
+  const h=`<h1>Annotations (${esc(date)})</h1>`+L.map(a=>(a.texte?`<p><span style="background-color: ${a.couleur}80">« ${esc(a.texte)} »</span> (${esc(c.au)}, ${esc(c.an)}, p. ${esc(a.page_label||"?")})${a.commentaire?" "+esc(a.commentaire):""}</p>`
+    :`<p>${esc(a.commentaire)} (p. ${esc(a.page_label||"?")})</p>`)).join("");
+  creerNote(h); }
+async function afficherSommaire(c){ c.innerHTML='<div class="lc-vide">Lecture du sommaire…</div>'; let o=null; try{ o=await doc.getOutline(); }catch(e){}
+  if(!o||!o.length){ c.innerHTML='<div class="lc-vide">Ce PDF n\'a pas de sommaire intégré. Utilise l\'onglet 🔎 Chercher pour trouver une partie (ex. « Method », « Discussion »).</div>'; return; }
+  const arbre=l=>"<ul>"+l.map((x,i)=>`<li><a href="#" data-d='${esc(JSON.stringify(x.dest))}'>${esc(x.title)}</a>${x.items&&x.items.length?arbre(x.items):""}</li>`).join("")+"</ul>";
+  c.innerHTML=`<div class="lc-som">${arbre(o)}</div>`;
+  c.querySelectorAll("a[data-d]").forEach(a=>a.onclick=async e=>{ e.preventDefault(); try{ let d=JSON.parse(a.dataset.d); if(typeof d==="string") d=await doc.getDestination(d);
+    if(d&&d[0]) aller((typeof d[0]==="number"?d[0]:await doc.getPageIndex(d[0]))+1); }catch(_){ toast("Lien du sommaire introuvable"); } }); }
+async function texteDe(n){ if(!textes[n]){ const t=await (await doc.getPage(n)).getTextContent(); textes[n]=t.items.map(i=>i.str+(i.hasEOL?" ":"")).join("").replace(/\s+/g," "); } return textes[n]; }
+async function chercherPdf(q){ recherche=q.trim(); const box=$("lc-q-res"); if(!box) return; for(const n in vues) marquerTrouves(conteneur.children[n-1]);
+  if(recherche.length<2){ box.innerHTML='<div class="lc-vide">Tape au moins 2 lettres.</div>'; return; }
+  box.innerHTML='<div class="lc-vide">Recherche…</div>'; const nq=normal(recherche), out=[]; let total=0;
+  for(let n=1;n<=doc.numPages;n++){ const t=await texteDe(n), tn=normal(t); let i=tn.indexOf(nq);
+    while(i>=0&&out.length<300){ total++; out.push({n, avant:t.slice(Math.max(0,i-60),i), mot:t.slice(i,i+recherche.length), apres:t.slice(i+recherche.length,i+recherche.length+60)}); i=tn.indexOf(nq,i+nq.length); } }
+  if(normal($("lc-q")?.value||"")!==nq) return;
+  box.innerHTML=out.length?`<div class="lc-vide" style="padding-top:0">${total} résultat(s)</div>`+out.map(r=>`<div class="lc-res" data-n="${r.n}" tabindex="0"><b>p. ${esc(label(r.n))}</b> …${esc(r.avant)}<mark>${esc(r.mot)}</mark>${esc(r.apres)}…</div>`).join("")
+    :'<div class="lc-vide">Aucun résultat dans ce PDF.</div>';
+  box.querySelectorAll(".lc-res").forEach(r=>{ r.onclick=()=>aller(+r.dataset.n); r.onkeydown=e=>{ if(e.key==="Enter") aller(+r.dataset.n); }; }); }
+function marquerTrouves(div){ if(!div) return; const sp=div.querySelectorAll(".textLayer span"); sp.forEach(s=>s.classList.remove("lc-trouve")); if(!recherche||recherche.length<2) return;
+  const nq=normal(recherche), mots=nq.split(/\s+/).filter(m=>m.length>1);
+  let ok=false; sp.forEach(s=>{ if(normal(s.textContent).includes(nq)){ s.classList.add("lc-trouve"); ok=true; } });
+  if(!ok&&mots.length>1) sp.forEach(s=>{ const t=normal(s.textContent); if(mots.every(m=>t.includes(m))||t.includes(mots[0]+" "+mots[1])) s.classList.add("lc-trouve"); }); }
+
+// ---------- Clavier ----------
 document.addEventListener("keydown",e=>{ if(!$("lecteur").classList.contains("ouvert")) return;
-  if(e.key==="Escape"){ const b=$("tr-bulle"),m=$("tr-menu"); if((b&&b.style.display==="block")||(m&&m.style.display==="block")) return; e.stopImmediatePropagation(); fermer(); } },true);
+  const champ=e.target.closest&&e.target.closest("input,textarea,select");
+  if(e.key==="Escape"){ const b=$("tr-bulle"),m=$("tr-menu"); if((b&&b.style.display==="block")||(m&&m.style.display==="block")) return;
+    e.stopImmediatePropagation();
+    if($("lc-edit").style.display==="block"||outils.style.display==="flex"){ cacherPops(); return; }
+    if(conteneur.classList.contains("pose-note")){ conteneur.classList.remove("pose-note"); $("lc-epingler").classList.remove("on"); return; }
+    fermer(); return; }
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="f"){ e.preventDefault(); ouvrirOnglet("chercher"); return; }
+  if((e.ctrlKey||e.metaKey)&&(e.key==="+"||e.key==="=")){ e.preventDefault(); zoom(1.15); return; }
+  if((e.ctrlKey||e.metaKey)&&e.key==="-"){ e.preventDefault(); zoom(1/1.15); return; }
+  if(champ) return;
+  if(outils.style.display==="flex"&&/^[1-8]$/.test(e.key)){ e.preventDefault(); outils.querySelectorAll(".lc-c")[+e.key-1].click(); return; }
+  if(e.key==="ArrowRight"){ e.preventDefault(); aller(pageCourante()+1); }
+  if(e.key==="ArrowLeft"){ e.preventDefault(); aller(pageCourante()-1); } },true);
+
 // Tous les liens vers un PDF de la bibliothèque s'ouvrent dans la liseuse
 document.addEventListener("click",e=>{ const a=e.target.closest("a[href]"); if(!a||a.id==="lc-ext") return;
   const h=a.getAttribute("href"); if(!/\.pdf(#|$)/i.test(h)||/^https?:/i.test(h)) return;
   e.preventDefault(); const [url,frag]=h.split("#"); const pg=frag&&/page=(\d+)/.exec(frag);
   const carte=a.closest(".res"); const titre=carte&&carte.querySelector("h3")?carte.querySelector("h3").textContent:((document.querySelector("#fiche h1")||{}).textContent||"");
   if(a.closest("#tiroir")) document.getElementById("tiroir").classList.remove("ouvert");
+  const fond=document.getElementById("nz-fond"); if(fond) fond.classList.remove("ouvert");
   ouvrir(url, pg?+pg[1]:null, titre.trim()); });
+window.ouvrirLiseuse=ouvrir;
+})();
+</script>
+<!-- ===================== Mes notes Zotero sur les cartes de la bibliothèque ===================== -->
+<style>
+#nz-fond{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto}
+#nz-fond.ouvert{display:flex}
+#nz-boite{background:var(--carte);color:var(--texte);border:1px solid var(--ligne);border-radius:14px;max-width:820px;width:100%;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+#nz-boite h2{margin:0 0 4px;font-size:18px}
+#nz-boite .m{color:var(--doux);font-size:13px;margin-bottom:10px}
+#nz-boite .lc-note{border:1px solid var(--ligne);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+#nz-boite .lc-note p{margin:5px 0}
+#nz-boite .lc-note h1,#nz-boite .lc-note h2{font-size:16px;margin:4px 0}
+#nz-boite .b{font-size:13px;border:1px solid var(--ligne);border-radius:8px;padding:4px 10px;background:var(--carte);color:var(--accent);cursor:pointer;text-decoration:none}
+</style>
+<div id="nz-fond" role="dialog" aria-modal="true" aria-label="Mes notes Zotero"><div id="nz-boite"></div></div>
+<script>
+(()=>{
+if(!location.protocol.startsWith("http")) return;
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let NZ={};
+async function charger(){ try{ const r=await fetch("/api/notes",{cache:"no-store"}); if(r.ok){ NZ=await r.json(); poser(true); } }catch(e){} }
+function poser(tout){ document.querySelectorAll(".actions").forEach(act=>{
+  const doi=[...act.querySelectorAll('a[href^="https://doi.org/"]')].map(a=>decodeURIComponent(a.getAttribute("href").slice(16)).toLowerCase())[0]; if(!doi) return;
+  const e=NZ[doi], ex=act.querySelector("[data-nz]"); if(ex&&!tout) return; if(ex) ex.remove(); if(!e||(!e.notes.length&&!e.annotations)) return;
+  const t=[e.notes.length?`🗒 Mes notes (${e.notes.length})`:"", e.annotations?`🖍 ${e.annotations}`:""].filter(Boolean).join(" · ");
+  const suivi=act.querySelector(".suivi"); const b=document.createElement("button"); b.dataset.nz=doi; b.textContent=t;
+  b.title="Tes notes et surlignages Zotero sur cet article"; suivi?act.insertBefore(b,suivi):act.appendChild(b); }); }
+new MutationObserver(()=>poser(false)).observe(document.body,{childList:true,subtree:true});
+document.addEventListener("click",e=>{ const b=e.target.closest("[data-nz]"); if(!b) return; e.preventDefault(); const doi=b.dataset.nz, x=NZ[doi]; if(!x) return;
+  const carte=b.closest(".res"), titre=carte&&carte.querySelector("h3")?carte.querySelector("h3").textContent:((document.querySelector("#fiche h1")||{}).textContent||doi);
+  const pdf=b.closest(".actions").querySelector('a[href$=".pdf"],a[href*=".pdf#"]');
+  $box=document.getElementById("nz-boite");
+  $box.innerHTML=`<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><button class="b" id="nz-ret">← Retour</button>${pdf?`<a class="b" id="nz-pdf" href="${esc(pdf.getAttribute("href").split("#")[0])}">📕 Ouvrir le PDF (surlignages et panneau)</a>`:""}</div>
+    <h2>${esc(titre.trim())}</h2><div class="m">${x.notes.length} note(s) et ${x.annotations} surlignage(s) dans Zotero. Ce que tu écris dans Zotero apparaît ici tout seul.</div>
+    ${x.notes.length?x.notes.map(n=>`<div class="lc-note"><div class="m">${esc((n.maj||"").slice(0,16))}</div>${nettoyerNote(n.html)}</div>`).join(""):'<div class="vide">Pas de note : tes surlignages sont visibles en ouvrant le PDF.</div>'}`;
+  document.getElementById("nz-fond").classList.add("ouvert"); document.getElementById("nz-ret").onclick=fermer; });
+let $box; function fermer(){ document.getElementById("nz-fond").classList.remove("ouvert"); }
+document.getElementById("nz-fond").addEventListener("click",e=>{ if(e.target.id==="nz-fond") fermer(); });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&document.getElementById("nz-fond").classList.contains("ouvert")&&!document.getElementById("lecteur").classList.contains("ouvert")) fermer(); });
+document.addEventListener("liseuse-fermee",charger);
+charger(); setInterval(()=>{ if(!document.hidden) charger(); },120000);
 })();
 </script>
 <!-- ===================== Mes lectures (suivi « lu » + mes 3 lignes) ===================== -->
@@ -1258,6 +1673,7 @@ select{max-width:100%;text-overflow:ellipsis}header .barre label{max-width:100%;
 #lecteur{background:color-mix(in srgb,var(--texte) 70%,var(--bg))}
 @media (prefers-color-scheme:dark){#lecteur{background:#0e1014}}
 #lc-barre button{min-width:32px;justify-content:center}
+#lecteur.nuit{background:#0b0c0f}
 /* « Mon suivi » sur une deuxième ligne, plus discrète ; action principale en avant */
 .actions{flex-wrap:wrap}
 .actions .suivi{flex-basis:100%;font-size:12px;color:var(--doux);margin-top:2px}

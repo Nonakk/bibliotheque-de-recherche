@@ -142,6 +142,14 @@ simplement, une question à la fois. Il n'a pas besoin de savoir coder : fais le
     (citations par an, rang dans la bibliothèque, articles de la bibliothèque qui le citent ou qu'il cite). Les chiffres
     viennent de `references_vues.json` ; pour la veille, de `scripts/citations_veille.py` (OpenAlex, cache de 7 jours
     dans `data/veille_citations.json`, lancé par `construire_recherche.py` ; sans réseau, il garde le cache).
+  - la liseuse annotée (`scripts/annotations_liseuse.py`, routes `/api/annotations` et `/api/notes` du serveur) :
+    surlignage et soulignement en 8 couleurs (celles de Zotero, sens réglable dans « 🎨 Mes couleurs »), commentaire et
+    marqueurs sur chaque surlignage, notes épinglées (📌), panneau Annotations / Notes / Sommaire / Chercher (Ctrl+F),
+    copie avec citation (Auteur, année, p. X), mode nuit, reprise à la dernière page. Avec Zotero relié : lecture de la
+    base Zotero du PC (annotations et notes du chercheur, jamais celles de l'agent) et écriture par l'API web, sur la
+    pièce jointe qui est le même fichier PDF ; annotations faites sur une autre version du PDF replacées d'après leur
+    texte (affichage seulement). Sans Zotero, tout reste dans `data/annotations_liseuse.json`. Les cartes montrent
+    « 🗒 Mes notes (n) · 🖍 n ». Ne jamais créer ni modifier d'annotation ou de note à la place du chercheur.
 - Interface : le système de design commun est à la fin du gabarit (`<style id="systeme">`), avec la fonction `toast()`.
   Pour toute nouvelle vue :
   - réutiliser les variables et les classes existantes ;

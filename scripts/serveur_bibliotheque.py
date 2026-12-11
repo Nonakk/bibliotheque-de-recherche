@@ -6,7 +6,8 @@ Il permet à la page d'ouvrir les PDF dans sa liseuse intégrée (et donc de les
   (jamais config.json, les clés ou les données).
 - Seules écritures possibles, et seulement depuis la page elle-même (les autres sites sont refusés) :
   le suivi de lecture (« Lu », « Mes 3 lignes ») dans data/mes_lectures.json, et les décisions sur les
-  articles de la veille (« Ajouter à ma bibliothèque », « Écarter ») dans data/veille_registre.json.
+  articles de la veille (« Ajouter à ma bibliothèque », « Écarter ») dans data/veille_registre.json, et les
+  surlignages et notes de la liseuse (data/annotations_liseuse.json, puis Zotero par son API s'il est relié).
 - S'il ne peut pas démarrer (port déjà pris par autre chose, erreur), il affiche un message à l'écran.
 - S'arrête tout seul après 3 heures sans utilisation.
 Lancement : double-clic sur « Ouvrir ma bibliothèque.bat » (ou py scripts/serveur_bibliotheque.py).
@@ -41,6 +42,10 @@ try:  # bibliothèque annexe de la veille (scripts/veille_registre.py)
 except Exception:
     VEILLE = None
 
+try:  # surlignages et notes de la liseuse, reliés à Zotero (scripts/annotations_liseuse.py)
+    import annotations_liseuse as ANNOT
+except Exception:
+    ANNOT = None
 
 def autorise(chemin: pathlib.Path) -> bool:
     try:
@@ -95,6 +100,17 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
             dernier[0] = time.time()
             f = RACINE / "data" / "veille_registre.json"
             return self._json(200, f.read_text(encoding="utf-8") if f.exists() else "{}")
+        if self.path.split("?")[0] in ("/api/annotations", "/api/notes"):
+            dernier[0] = time.time()
+            if not ANNOT:
+                return self.send_error(503)
+            if self.path.startswith("/api/notes"):
+                return self._json(200, json.dumps(ANNOT.notes_bibliotheque(), ensure_ascii=False))
+            rel = self._pdf(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("pdf", [""])[0])
+            if not rel:
+                return self.send_error(400)
+            threading.Thread(target=ANNOT.renvoyer_en_attente, daemon=True).start()
+            return self._json(200, json.dumps(ANNOT.pour_la_page(rel), ensure_ascii=False))
         if self.path.split("?")[0] == "/api/lectures":
             dernier[0] = time.time()
             if SYNC:  # récupère d'abord les articles marqués « Lu » dans Zotero
@@ -107,10 +123,13 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         dernier[0] = time.time()
-        if self.path not in ("/api/lectures", "/api/veille") or not self._origine_ok() or not self._hote_ok():
+        if self.path not in ("/api/lectures", "/api/veille", "/api/annotations", "/api/notes") \
+                or not self._origine_ok() or not self._hote_ok():
             return self.send_error(403)
         if self.path == "/api/veille":
             return self._veille()
+        if self.path in ("/api/annotations", "/api/notes"):
+            return self._annotations()
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -145,6 +164,33 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
         if SYNC:  # puis pose ou retire le marqueur « Lu » dans Zotero, en arrière-plan
             threading.Thread(target=lambda: SYNC.synchroniser(), daemon=True).start()
         return self._json(200, '{"ok": true}')
+
+    def _pdf(self, brut):
+        """Chemin relatif d'un PDF de articles/ envoyé par la page (sinon None)."""
+        brut = urllib.parse.unquote(str(brut)).lstrip("/")
+        chemin = (RACINE / brut)
+        if not brut or not autorise(chemin) or not brut.lower().startswith("articles/"):
+            return None
+        return chemin.resolve().relative_to(RACINE).as_posix()
+
+    def _annotations(self):
+        """Surlignage créé, modifié ou supprimé dans la liseuse ({pdf, action, annotation}), ou note ({pdf, html})."""
+        if not ANNOT:
+            return self.send_error(503)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            assert 0 < n < 2_000_000
+            d = json.loads(self.rfile.read(n).decode("utf-8"))
+            rel = self._pdf(d["pdf"])
+            assert rel
+            if self.path == "/api/notes":
+                res = ANNOT.creer_note(rel, str(d["html"]))
+            else:
+                assert d["action"] in ("creer", "modifier", "supprimer") and isinstance(d["annotation"], dict)
+                res = ANNOT.ecrire(rel, d["action"], d["annotation"])
+        except (KeyError, ValueError, AssertionError, json.JSONDecodeError, TypeError):
+            return self.send_error(400)
+        return self._json(200, json.dumps(res, ensure_ascii=False))
 
     def _veille(self):
         """Décision du chercheur sur un article de la veille : {cle, statut} (à intégrer, écarté, en veille)."""
