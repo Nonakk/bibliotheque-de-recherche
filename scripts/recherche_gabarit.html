@@ -62,6 +62,57 @@ mark{background:var(--surl);color:inherit;border-radius:3px;padding:0 1px}
 .vide{text-align:center;color:var(--doux);padding:40px 0}
 @media (max-width:600px){#q{font-size:16px}}
 </style>
+<script id="reglages-init">
+// Paramètres d'affichage (gardés dans ce navigateur). Appliqués avant l'affichage pour éviter tout clignotement.
+(()=>{
+const DEF={theme:"auto",accent:"#1f4e79",fond:"uni",coins:"doux",ombres:"legeres",taille:100,police:"systeme",policeLecture:"systeme",interligne:"normal",
+  densite:"normale",largeur:"normale",parPage:20,resume:true,badges:true,cites:true,suivi:true,aide:true,exemples:true,compact:true,anim:true,
+  demarrage:"recherche",titre:"",prenom:"",salut:true,reprise:true,zoom:"largeur",liens:false,barres:true};
+const THEMES={
+  clair:{bg:"#f5f6f8",carte:"#ffffff",texte:"#1b2230",doux:"#5b6475",ligne:"#e2e5eb",survol:"#eef1f6",surl:"#fff1a8",ok:"#2e7d32",sombre:0},
+  brume:{bg:"#eef2f6",carte:"#fbfcfe",texte:"#1c2633",doux:"#56657a",ligne:"#d9e1ea",survol:"#e6ecf3",surl:"#fff1a8",ok:"#2e7d32",sombre:0},
+  sepia:{bg:"#f3ead6",carte:"#fbf6ea",texte:"#3a2e21",doux:"#77664f",ligne:"#e3d6bb",survol:"#efe3c8",surl:"#f6dd8a",ok:"#4f7a28",sombre:0},
+  sombre:{bg:"#14171c",carte:"#1d2128",texte:"#e7e9ee",doux:"#9aa3b2",ligne:"#2c313a",survol:"#262b34",surl:"#5c4f12",ok:"#7bc47f",sombre:1},
+  ardoise:{bg:"#1a2027",carte:"#222a33",texte:"#e4e9ef",doux:"#9db0c2",ligne:"#334150",survol:"#2b3540",surl:"#5c4f12",ok:"#86c98a",sombre:1},
+  nuit:{bg:"#000000",carte:"#0d0e11",texte:"#e3e5ea",doux:"#8a92a0",ligne:"#1f2228",survol:"#17191e",surl:"#4a3f0e",ok:"#7bc47f",sombre:1},
+  contraste:{bg:"#ffffff",carte:"#ffffff",texte:"#000000",doux:"#1f1f1f",ligne:"#000000",survol:"#e8e8e8",surl:"#ffe600",ok:"#0a5c0a",sombre:0}};
+const lire=()=>{ try{ return Object.assign({},DEF,JSON.parse(localStorage.getItem("reglages")||"{}")); }catch(e){ return Object.assign({},DEF); } };
+const hex=h=>{ h=String(h||"").replace("#",""); if(h.length===3) h=h.split("").map(c=>c+c).join(""); const n=parseInt(h,16); return isNaN(n)?[31,78,121]:[n>>16&255,n>>8&255,n&255]; };
+const vers=a=>"#"+a.map(x=>Math.round(Math.max(0,Math.min(255,x))).toString(16).padStart(2,"0")).join("");
+const melange=(a,b,p)=>{ const x=hex(a),y=hex(b); return vers(x.map((v,i)=>v*(1-p)+y[i]*p)); };
+const lum=h=>{ const [r,g,b]=hex(h).map(v=>{ v/=255; return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4); }); return .2126*r+.7152*g+.0722*b; };
+const mq=matchMedia("(prefers-color-scheme: dark)");
+function appliquer(r){ r=r||lire(); window.REG=r; const h=document.documentElement, s=h.style;
+  const nomTheme=r.theme==="auto"?(mq.matches?"sombre":"clair"):(THEMES[r.theme]?r.theme:"clair"), T=THEMES[nomTheme];
+  let ac=r.accent||DEF.accent; if(r.theme==="contraste") ac=melange(ac,"#000000",.35);
+  if(T.sombre){ ac=melange(ac,"#ffffff",lum(ac)<.12?.45:.2); }
+  const sur=lum(ac)>.4?"#10151c":"#ffffff";
+  const v={bg:T.bg,carte:T.carte,texte:T.texte,doux:T.doux,ligne:T.ligne,survol:T.survol,surl:T.surl,ok:T.ok,accent:ac,"sur-accent":sur,
+    accent2:melange(T.carte,ac,T.sombre?.22:.11)};
+  for(const k in v) s.setProperty("--"+k,v[k]);
+  const ombres={aucune:["none","0 8px 24px rgba(0,0,0,.18)"],legeres:T.sombre?["0 1px 2px rgba(0,0,0,.4)","0 10px 30px rgba(0,0,0,.5)"]:["0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.07)","0 10px 28px rgba(16,24,40,.16)"],
+    marquees:T.sombre?["0 4px 14px rgba(0,0,0,.55)","0 16px 40px rgba(0,0,0,.6)"]:["0 4px 14px rgba(16,24,40,.12)","0 18px 44px rgba(16,24,40,.22)"]}[r.ombres]||[];
+  if(ombres.length){ s.setProperty("--ombre-1",ombres[0]); s.setProperty("--ombre-2",ombres[1]); }
+  const coins={carres:[2,3,4],doux:[6,10,14],ronds:[10,16,22]}[r.coins]||[6,10,14];
+  ["s","m","l"].forEach((k,i)=>s.setProperty("--r-"+k,coins[i]+"px"));
+  const polices={systeme:'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif',moderne:'"Inter","Aptos","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif',
+    serif:'"Charter","Iowan Old Style","Cambria","Georgia",serif',lisible:'"Atkinson Hyperlegible","Verdana","Tahoma",sans-serif',arrondie:'"Nunito","Varela Round","Trebuchet MS","Segoe UI",sans-serif',
+    machine:'"Cascadia Code","Consolas","SF Mono",monospace'};
+  s.setProperty("--police-ui",polices[r.police]||polices.systeme); s.setProperty("--police-lecture",polices[r.policeLecture]||polices[r.police]||polices.systeme);
+  s.setProperty("--interligne",{serre:1.38,normal:1.55,aere:1.75}[r.interligne]||1.55);
+  s.setProperty("--dens",{compacte:.72,normale:1,aeree:1.3}[r.densite]||1);
+  s.setProperty("--largeur",{etroite:"760px",normale:"980px",large:"1240px",pleine:"100%"}[r.largeur]||"980px");
+  s.setProperty("--echelle",Math.max(.8,Math.min(1.4,(+r.taille||100)/100)));
+  h.dataset.theme=nomTheme; h.dataset.fond=r.fond||"uni"; h.style.colorScheme=T.sombre?"dark":"light";
+  h.classList.toggle("est-sombre",!!T.sombre); h.classList.toggle("est-clair",!T.sombre);
+  [["sans-resume",!r.resume],["sans-badges",!r.badges],["sans-cites",!r.cites],["sans-suivi",!r.suivi],["sans-aide",!r.aide],["sans-exemples",!r.exemples],
+   ["sans-compact",!r.compact],["sans-anim",!r.anim],["liens-soulignes",!!r.liens],["barres-fines",!!r.barres]].forEach(([c,on])=>h.classList.toggle(c,on));
+  if(document.body) window.majTitre&&window.majTitre(); }
+window.REGLAGES={DEF,THEMES,lire,appliquer,ecrire:r=>{ try{ localStorage.setItem("reglages",JSON.stringify(r)); }catch(e){} appliquer(r); }};
+mq.addEventListener("change",()=>{ if(lire().theme==="auto") appliquer(); });
+appliquer();
+})();
+</script>
 </head>
 <body>
 <header><div class="centre">
@@ -166,7 +217,7 @@ function lancer(){ majFiltres(); document.body.classList.toggle("en-recherche",!
   document.getElementById("res").innerHTML = out.join("") || `<div class="vide">Aucun résultat. Essaie un synonyme, ou des mots-clés en anglais.</div>`; bind(); }
 // Accueil : tous les articles de la bibliothèque (fiches d'abord, des mieux notées aux moins notées, puis les PDF sans fiche)
 // 20 articles par page, avec un choix de tri (gardé dans le navigateur)
-const PAR_PAGE=20;
+const parPage=()=>Math.max(5,+((window.REG||{}).parPage)||20);
 const TRIS={note:"Les mieux notés d'abord",cites:"Les plus cités dans le monde d'abord",recent:"Les plus récents d'abord",ancien:"Les plus anciens d'abord",auteur:"Auteur (A → Z)",titre:"Titre (A → Z)",theme:"Thème (A → Z)",fiche:"Avec fiche d'abord",sansfiche:"Sans fiche d'abord"};
 let triAcc="note", pageAcc=1, sigAcc=null; try{ const t=localStorage.getItem("accueil_tri"); if(TRIS[t]) triAcc=t; }catch(e){}
 function accueilTous(){
@@ -181,7 +232,7 @@ function accueilTous(){
   el.sort(f);
   const sig=[...themesOn].join("|")+document.getElementById("et").value+document.getElementById("de").value+document.getElementById("fo").checked;
   if(sig!==sigAcc){ sigAcc=sig; pageAcc=1; }
-  const nbP=Math.ceil(el.length/PAR_PAGE); pageAcc=Math.min(Math.max(1,pageAcc),nbP);
+  const PAR_PAGE=parPage(), nbP=Math.ceil(el.length/PAR_PAGE); pageAcc=Math.min(Math.max(1,pageAcc),nbP);
   const d=(pageAcc-1)*PAR_PAGE, vus=el.slice(d,d+PAR_PAGE), nf=el.filter(e=>e.k==="f").length;
   const pages=nbP>1?`<nav class="pagination" aria-label="Pages">`+(pageAcc>1?`<button data-pg="${pageAcc-1}">← Précédente</button>`:"")
     +Array.from({length:nbP},(_,i)=>`<button data-pg="${i+1}" class="${i+1===pageAcc?"on":""}" ${i+1===pageAcc?'aria-current="page"':""}>${i+1}</button>`).join("")
@@ -985,8 +1036,8 @@ async function ouvrir(url, page, titre, c){ cible=c||null;
   tailles=[]; for(let i=1;i<=doc.numPages;i++){ const v=(await doc.getPage(i)).getViewport({scale:1}); tailles.push({w:v.width,h:v.height}); }
   try{ etiquettes=await doc.getPageLabels(); }catch(e){ etiquettes=null; }
   $("lc-total").textContent="/ "+doc.numPages; $("lc-num").max=doc.numPages;
-  const pos=LS.get("lc_pos",{})[relPdf];
-  echelle=LS.get("lc_echelle",{})[relPdf]||Math.min(2.2,Math.max(0.6,(conteneur.clientWidth-40)/tailles[0].w));
+  const R=window.REG||{}, pos=R.reprise===false?null:LS.get("lc_pos",{})[relPdf], zd=parseFloat(R.zoom);
+  echelle=LS.get("lc_echelle",{})[relPdf]||(zd>0?zd:Math.min(2.2,Math.max(0.6,(conteneur.clientWidth-40)/tailles[0].w)));
   construire(page||pos||1);
   if(!page&&pos>1) toast("Repris là où tu t'étais arrêté : page "+pos);
   chargerAnnotations(); }
@@ -1403,7 +1454,7 @@ function liste(garderPlace){ const boite=document.getElementById("mlp-liste"), h
   const cit=f=>{ const v=typeof citesDe==="function"?citesDe(f.doi):null; return v==null?-1:v; };
   vis.sort({note:parNote,lu:(a,b)=>c(de(b).date||"",de(a).date||"")||parNote(a,b),cites:(a,b)=>cit(b)-cit(a)||parNote(a,b),
     recent:(a,b)=>(+b.annee||0)-(+a.annee||0)||parNote(a,b),titre:(a,b)=>c(a.titre.replace(/^.*?\)\s*[—-]\s*/,""),b.titre.replace(/^.*?\)\s*[—-]\s*/,"")),theme:(a,b)=>c(a.theme||"~",b.theme||"~")||parNote(a,b)}[triML]||parNote);
-  const PP=20, nbP=Math.max(1,Math.ceil(vis.length/PP)); pageML=Math.min(Math.max(1,pageML),nbP);
+  const PP=Math.max(5,+((window.REG||{}).parPage)||20), nbP=Math.max(1,Math.ceil(vis.length/PP)); pageML=Math.min(Math.max(1,pageML),nbP);
   const d0=(pageML-1)*PP, vus=vis.slice(d0,d0+PP);
   const pages=nbP>1?`<nav class="pagination" aria-label="Pages">`+(pageML>1?`<button data-mlpg="${pageML-1}">← Précédente</button>`:"")
     +Array.from({length:nbP},(_,i)=>`<button data-mlpg="${i+1}" class="${i+1===pageML?"on":""}" ${i+1===pageML?'aria-current="page"':""}>${i+1}</button>`).join("")
@@ -1775,10 +1826,264 @@ body.compact #btn-filtres{font-size:13px}
 #tr-pop{position:fixed;z-index:51;display:none;box-shadow:var(--ombre-2)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01ms!important}}
 </style>
+<style id="design-2">
+/* ===== Design général (déc. 2026) : plus doux, plus aéré, toujours simple. Tout passe par les variables réglées dans « ⚙ Paramètres ». ===== */
+body{font-family:var(--police-ui);line-height:var(--interligne);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+html[data-fond="degrade"] body{background:radial-gradient(1200px 600px at 10% -10%,color-mix(in srgb,var(--accent) 12%,transparent),transparent 60%),radial-gradient(900px 500px at 110% 10%,color-mix(in srgb,var(--accent) 8%,transparent),transparent 60%),var(--bg);background-attachment:fixed}
+html[data-fond="points"] body{background:radial-gradient(color-mix(in srgb,var(--doux) 22%,transparent) 1px,transparent 1.2px) 0 0/22px 22px,var(--bg);background-attachment:fixed}
+html[data-fond="papier"] body{background:repeating-linear-gradient(0deg,transparent 0 31px,color-mix(in srgb,var(--accent) 7%,transparent) 31px 32px),var(--bg);background-attachment:fixed}
+::selection{background:color-mix(in srgb,var(--accent) 28%,transparent)}
+html.barres-fines *{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--doux) 45%,transparent) transparent}
+/* taille du texte : le contenu grandit, les fenêtres flottantes restent bien placées */
+header .centre,main,#tiroir .corps,#mlp-tete,#mlp-liste,#vt-tete,#vt-liste,#vue-corps,#tb-corps,#ml-boite,#nz-boite,#pr-corps{zoom:var(--echelle,1)}
+.centre,#mlp-liste,#vt-liste{max-width:var(--largeur,980px)}
+/* en-tête translucide */
+header{background:color-mix(in srgb,var(--carte) 86%,transparent);backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px)}
+header h1{font-size:21px;font-weight:750;letter-spacing:-.015em;display:flex;align-items:center;gap:8px}
+#salut{font-size:13.5px;color:var(--doux);margin:-2px 0 6px}
+#salut:empty{display:none}
+#q{background:var(--carte);box-shadow:var(--ombre-1);transition:border-color .15s,box-shadow .15s}
+#q:focus{box-shadow:var(--anneau),var(--ombre-1)}
+#btn-filtres{border-radius:var(--r-m);box-shadow:var(--ombre-1)}
+#nav-vues button{border-radius:999px;transition:background .15s,transform .15s}
+#nav-vues button:active{transform:scale(.97)}
+.chip{transition:background .15s,border-color .15s}
+/* cartes */
+.res,.vt-carte,.accueil{border-radius:var(--r-l);padding:calc(15px*var(--dens,1)) calc(18px*var(--dens,1));margin-bottom:calc(12px*var(--dens,1))}
+.res{transition:border-color .2s,box-shadow .2s,transform .2s}
+.res:hover{box-shadow:var(--ombre-2);transform:translateY(-1px)}
+.res h3{font-size:16.5px;letter-spacing:-.005em}
+.res .meta{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px}
+.tag{background:var(--accent2);color:var(--accent);border:0}
+.extrait,#tiroir .corps,.mlp-suivi .n,.lc-note,.nz-note{font-family:var(--police-lecture);line-height:var(--interligne)}
+.extrait{color:color-mix(in srgb,var(--texte) 88%,var(--doux))}
+.accueil{border-left:4px solid var(--accent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 6%,var(--carte)),var(--carte) 55%)}
+.pagination{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0 14px}
+.pagination button{border-radius:999px;min-width:36px;justify-content:center}
+#tiroir{border-radius:var(--r-l) 0 0 var(--r-l);box-shadow:var(--ombre-2)}
+#tiroir .corps{font-size:15.5px}
+/* animations douces */
+@keyframes apparaitre{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+#res .res,#mlp-liste .res,.vt-carte{animation:apparaitre .28s ease both}
+html.sans-anim *,html.sans-anim *::before,html.sans-anim *::after{transition:none!important;animation:none!important}
+html.sans-anim .res:hover{transform:none}
+/* ce que l'on choisit d'afficher sur les cartes */
+html.sans-resume :is(#res,#mlp-liste) .res .extrait{display:none}
+html.sans-badges :is(#res,#mlp-liste) .res .meta .tag:not(.tag-cit){display:none}
+html.sans-cites .tag-cit{display:none}
+html.sans-suivi #res .actions :is(.suivi,[data-lu],[data-wl],[data-notes]){display:none}
+html.sans-aide .accueil{display:none}
+html.sans-exemples #exemples{display:none}
+html.liens-soulignes :is(main,#tiroir,#mlp-liste) a{text-decoration:underline;text-underline-offset:2px}
+/* thème clair forcé alors que l'ordinateur est en sombre (et l'inverse) : badges et liseuse suivent */
+html.est-clair .b-bib{background:#e2efda;color:#2e6b1f}html.est-clair .b-zot{background:#ddebf7;color:#1f4e79}html.est-clair .b-nb{background:#fde9c9;color:#8a5300}html.est-clair .b-oa{background:#eee;color:#555}
+html.est-sombre .b-bib{background:#23402a;color:#9fd8a8}html.est-sombre .b-zot{background:#1f3347;color:#9cc7f0}html.est-sombre .b-nb{background:#4a3612;color:#f4c77a}html.est-sombre .b-oa{background:#333;color:#bbb}
+html.est-clair{--b-ok-f:#dff3e2;--b-ok-t:#1e6b2b;--b-at-f:#fde9c9;--b-at-t:#7a4a00;--b-err-f:#f6dede;--b-err-t:#7a1f1f;--b-neu-f:#eceef2;--b-neu-t:#4a5262}
+html.est-sombre{--b-ok-f:#1f3a25;--b-ok-t:#9fd8a8;--b-at-f:#45330f;--b-at-t:#f4c77a;--b-err-f:#47201f;--b-err-t:#f2a9a4;--b-neu-f:#2a2f38;--b-neu-t:#b8c0cc}
+html.est-clair #lecteur:not(.nuit){background:color-mix(in srgb,var(--texte) 70%,var(--bg))}html.est-sombre #lecteur:not(.nuit){background:#0e1014}
+html[data-theme="contraste"] :is(.res,.vt-carte,.accueil,#q,button,select,input){border-width:2px}
+html[data-theme="contraste"] .tag{outline:1px solid currentColor}
+
+/* ===== Page « ⚙ Paramètres » ===== */
+#pr{position:fixed;inset:0;z-index:46;background:var(--bg);display:none;flex-direction:column}
+#pr.ouvert{display:flex}
+#pr-tete{background:var(--carte);border-bottom:1px solid var(--ligne);box-shadow:var(--ombre-1);padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#pr-tete h2{margin:0;font-size:19px;flex:1}
+#pr-tete .etat{font-size:12.5px;color:var(--doux)}
+#pr-q{min-width:200px;flex:0 1 280px}
+#pr-defile{flex:1;overflow:auto}
+#pr-corps{max-width:1060px;margin:0 auto;padding:18px 16px 60px;display:grid;grid-template-columns:200px 1fr;gap:24px;align-items:start}
+#pr-som{position:sticky;top:12px;display:flex;flex-direction:column;gap:2px}
+#pr-som a{padding:7px 12px;border-radius:var(--r-s);color:var(--texte);text-decoration:none;font-size:14px}
+#pr-som a:hover{background:var(--survol)}
+#pr-som a.on{background:var(--accent2);color:var(--accent);font-weight:650}
+.pr-sec{background:var(--carte);border:1px solid var(--ligne);border-radius:var(--r-l);box-shadow:var(--ombre-1);padding:6px 18px 10px;margin-bottom:18px;scroll-margin-top:12px}
+.pr-sec h3{font-size:16px;margin:12px 0 2px;display:flex;align-items:center;gap:8px}
+.pr-sec>p{margin:0 0 6px;color:var(--doux);font-size:13px}
+.pr-l{display:grid;grid-template-columns:minmax(180px,1fr) auto;gap:6px 18px;align-items:center;padding:12px 0;border-top:1px solid var(--ligne)}
+.pr-l:first-of-type{border-top:0}
+.pr-l .lab{font-weight:600;font-size:14px}
+.pr-l .aide{color:var(--doux);font-size:12.5px;font-weight:400;margin-top:1px}
+.pr-l .ctl{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center}
+.pr-seg{display:inline-flex;flex-wrap:wrap;background:var(--bg);border:1px solid var(--ligne);border-radius:var(--r-m);padding:3px;gap:2px}
+.pr-seg button{border:0;background:none;color:var(--texte);font:500 13px/1.2 inherit;padding:6px 11px;border-radius:calc(var(--r-m) - 3px);cursor:pointer}
+.pr-seg button:hover{background:var(--survol)}
+.pr-seg button.on{background:var(--carte);color:var(--accent);font-weight:650;box-shadow:var(--ombre-1)}
+.pr-sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--carte);box-shadow:0 0 0 1px var(--ligne);cursor:pointer;padding:0}
+.pr-sw.on{box-shadow:0 0 0 2px var(--carte),0 0 0 4px var(--texte)}
+.pr-sw input{opacity:0;width:100%;height:100%;cursor:pointer}
+.pr-sw.perso{background:conic-gradient(#e74c3c,#f1c40f,#2ecc71,#3498db,#9b59b6,#e74c3c);position:relative;overflow:hidden}
+.pr-th{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;width:100%}
+.pr-th button{border:2px solid var(--ligne);border-radius:var(--r-m);padding:0;overflow:hidden;cursor:pointer;background:none;text-align:left;font:inherit;color:var(--texte)}
+.pr-th button.on{border-color:var(--accent);box-shadow:var(--anneau)}
+.pr-th .ap{height:54px;display:flex;gap:5px;padding:8px;align-items:flex-start}
+.pr-th .ap i{display:block;border-radius:4px;height:100%}
+.pr-th .nom{font-size:12.5px;font-weight:600;padding:5px 8px;background:var(--carte)}
+.pr-bas{display:flex;gap:8px;align-items:center}
+.pr-bas input[type=range]{width:180px;accent-color:var(--accent)}
+.pr-bas output{min-width:46px;text-align:right;font-variant-numeric:tabular-nums;color:var(--doux);font-size:13px}
+.pr-int{position:relative;width:44px;height:26px;border-radius:99px;background:var(--ligne);border:0;cursor:pointer;transition:background .2s;flex:none}
+.pr-int::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+.pr-int[aria-checked="true"]{background:var(--accent)}
+.pr-int[aria-checked="true"]::after{transform:translateX(18px)}
+.pr-txt{min-height:34px;border:1px solid var(--ligne);border-radius:var(--r-s);background:var(--bg);color:var(--texte);padding:6px 10px;font:inherit;font-size:14px;width:240px;max-width:100%}
+.pr-btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:6px 14px;border:1px solid var(--ligne);border-radius:var(--r-s);background:var(--carte);color:var(--accent);font:600 13px/1.2 inherit;cursor:pointer}
+.pr-btn:hover{background:var(--survol)}
+.pr-btn.danger{color:#c0392b}
+.pr-btn.danger.confirmer{background:#c0392b;color:#fff;border-color:#c0392b}
+.pr-apercu{border:1px dashed var(--ligne);border-radius:var(--r-l);padding:12px;margin:6px 0 10px;background:var(--bg)}
+.pr-apercu .res{margin:0;animation:none}
+.pr-pile{grid-template-columns:1fr}.pr-pile .ctl{justify-content:flex-start}
+.pr-cache{display:none!important}
+.pr-vide{color:var(--doux);padding:30px 0;text-align:center}
+@media (max-width:760px){#pr-corps{grid-template-columns:1fr}#pr-som{display:none}.pr-l{grid-template-columns:1fr}.pr-l .ctl{justify-content:flex-start}}
+</style>
+<div id="pr" role="dialog" aria-modal="true" aria-label="Paramètres"><div id="pr-tete"><button class="pr-btn" id="pr-ret">← Retour</button><h2>⚙️ Paramètres</h2>
+<input id="pr-q" class="pr-txt" type="search" placeholder="Chercher un réglage…" aria-label="Chercher un réglage"><span class="etat" id="pr-etat">Chaque changement s'applique et s'enregistre tout de suite.</span></div>
+<div id="pr-defile"><div id="pr-corps"><nav id="pr-som" aria-label="Rubriques"></nav><div id="pr-liste"></div></div></div></div>
+<script>
+(()=>{
+const RG=window.REGLAGES, esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let R=RG.lire(), titreOrigine="";
+const ACCENTS=[["#1f4e79","Bleu nuit"],["#2563eb","Bleu vif"],["#0f766e","Sarcelle"],["#2f7d32","Forêt"],["#7c3aed","Violet"],["#be185d","Framboise"],["#c2410c","Terre cuite"],["#b45309","Ambre"],["#475569","Ardoise"]];
+const ZCOUL=[["#ffd400","Jaune"],["#ff6666","Rouge"],["#5fb236","Vert"],["#2ea8e5","Bleu"],["#a28ae5","Violet"],["#e56eee","Magenta"],["#f19837","Orange"],["#aaaaaa","Gris"]];
+const NOMS_TH={auto:"Automatique",clair:"Clair",brume:"Brume",sepia:"Sépia",sombre:"Sombre",ardoise:"Ardoise",nuit:"Nuit (noir pur)",contraste:"Contraste élevé"};
+const lsJ=(k,d)=>{ try{ const v=localStorage.getItem(k); return v===null?d:JSON.parse(v); }catch(e){ return d; } };
+const lsSet=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+// ---- description des rubriques : [clé, libellé, aide, type, options] ----
+const SECTIONS=[
+ {id:"apparence",ic:"🎨",t:"Apparence",p:"Le thème, la couleur principale et l'ambiance générale.",l:[
+  ["theme","Thème","« Automatique » suit le mode clair ou sombre de ton ordinateur.","themes"],
+  ["accent","Couleur principale","Boutons, liens, onglets actifs. Le dernier rond permet de choisir n'importe quelle couleur.","accent"],
+  ["fond","Fond de page","Un fond discret, pour une ambiance plus douce.","seg",[["uni","Uni"],["degrade","Dégradé"],["points","Points"],["papier","Papier ligné"]]],
+  ["coins","Coins","La forme des cartes et des boutons.","seg",[["carres","Carrés"],["doux","Doux"],["ronds","Arrondis"]]],
+  ["ombres","Relief","L'ombre portée sous les cartes.","seg",[["aucune","À plat"],["legeres","Léger"],["marquees","Marqué"]]],
+  ["_apercu","Aperçu","Une carte d'exemple, mise à jour en direct.","apercu"]]},
+ {id:"texte",ic:"🔤",t:"Texte et lecture",p:"Pour lire longtemps sans fatigue.",l:[
+  ["taille","Taille du texte","Agrandit ou réduit tout le contenu.","plage",[80,140,5,"%"]],
+  ["police","Police de l'interface","Titres, boutons et menus. Polices déjà présentes sur l'ordinateur.","seg",[["systeme","Système"],["moderne","Moderne"],["serif","Classique"],["lisible","Très lisible"],["arrondie","Arrondie"]]],
+  ["policeLecture","Police de lecture","Résumés, fiches et notes. « Classique » (avec empattements) est agréable pour les longs textes ; « Très lisible » aide en cas de dyslexie.","seg",[["systeme","Système"],["moderne","Moderne"],["serif","Classique"],["lisible","Très lisible"],["arrondie","Arrondie"],["machine","Machine à écrire"]]],
+  ["interligne","Interligne","L'espace entre les lignes.","seg",[["serre","Serré"],["normal","Normal"],["aere","Aéré"]]],
+  ["liens","Souligner les liens","Rend les liens repérables sans la couleur.","int"]]},
+ {id:"page",ic:"📐",t:"Mise en page",p:"La place prise par les articles à l'écran.",l:[
+  ["densite","Densité","Compacte : plus d'articles à l'écran. Aérée : plus de respiration.","seg",[["compacte","Compacte"],["normale","Normale"],["aeree","Aérée"]]],
+  ["largeur","Largeur de la page","Utile sur un grand écran.","seg",[["etroite","Étroite"],["normale","Normale"],["large","Large"],["pleine","Tout l'écran"]]],
+  ["parPage","Articles par page","Sur l'accueil et dans « Mes lectures ».","seg",[[10,"10"],[20,"20"],[50,"50"],[100,"100"]]],
+  ["compact","En-tête qui se réduit","En descendant dans la liste, l'en-tête devient plus petit.","int"],
+  ["barres","Barres de défilement fines","Plus discrètes.","int"]]},
+ {id:"cartes",ic:"🗂️",t:"Cartes des articles",p:"Ce qui s'affiche sur chaque article de la liste.",l:[
+  ["resume","Résumé","Les quelques lignes qui résument l'article.","int"],
+  ["badges","Étiquettes","Thème, étoiles et type d'étude.","int"],
+  ["cites","Nombre de citations","« 🌍 cité N fois » et sa bulle d'informations.","int"],
+  ["suivi","Boutons de suivi","« Marquer comme lu », « Wishlist », « Mes 3 lignes » (toujours visibles dans « Mes lectures »).","int"]]},
+ {id:"accueil",ic:"🏠",t:"Accueil et démarrage",p:"Ce que tu vois en ouvrant la bibliothèque.",l:[
+  ["titre","Nom de la bibliothèque","Affiché en haut de la page et dans l'onglet du navigateur. Laisse vide pour le nom d'origine.","texte"],
+  ["prenom","Ton prénom","Pour un petit mot d'accueil (reste dans ce navigateur).","texte"],
+  ["salut","Message d'accueil","« Bonjour », « Bon après-midi » ou « Bonsoir » selon l'heure, avec la date du jour.","int"],
+  ["demarrage","Page d'ouverture","La page affichée au démarrage.","seg",[["recherche","Recherche"],["lectures","Mes lectures"],["veille","Veille"],["graphiques","Graphiques"]]],
+  ["aide","Encadré « Comment ça marche »","Utile au début, inutile ensuite.","int"],
+  ["exemples","Exemples de recherche","Les suggestions « Essaie : … » sous la barre de recherche.","int"]]},
+ {id:"liseuse",ic:"📕",t:"Liseuse PDF",p:"Les réglages de la lecture des PDF.",l:[
+  ["_lc_couleur","Couleur de surlignage","Celle utilisée par défaut quand tu surlignes.","zcoul"],
+  ["zoom","Zoom à l'ouverture","Pour un PDF jamais ouvert (ensuite, le dernier zoom est gardé).","seg",[["largeur","Largeur de la page"],["1","100 %"],["1.25","125 %"],["1.5","150 %"]]],
+  ["reprise","Reprendre à la dernière page","Rouvre chaque PDF là où tu t'étais arrêté.","int"],
+  ["_lc_nuit","Mode nuit","Pages en couleurs inversées, pour lire le soir.","intls"],
+  ["_lc_panneau","Panneau latéral ouvert","Annotations, notes, sommaire et recherche visibles dès l'ouverture.","intls"],
+  ["_oubli","Oublier les pages et zooms mémorisés","Chaque PDF se rouvrira au début, au zoom par défaut.","action"]]},
+ {id:"confort",ic:"✨",t:"Confort",p:"Mouvement et accessibilité.",l:[
+  ["anim","Animations","Apparition douce des cartes et transitions. À couper si le mouvement gêne.","int"]]},
+ {id:"sauvegarde",ic:"💾",t:"Mes réglages",p:"Les réglages sont gardés dans ce navigateur. Pour les retrouver sur un autre ordinateur, exporte-les puis importe-les là-bas.",l:[
+  ["_export","Exporter","Télécharge un petit fichier avec tous tes réglages.","action"],
+  ["_import","Importer","Recharge un fichier de réglages exporté.","action"],
+  ["_raz","Tout remettre par défaut","Revient à l'apparence d'origine (tes lectures, notes et surlignages ne sont pas touchés).","action"]]}];
+function apercu(){ return `<div class="pr-apercu"><div class="res"><h3>Dupont & Martin (2024) — Un article d'exemple pour voir le rendu</h3>
+  <div class="meta"><span class="tag">Thème</span><span class="tag">★★★★☆</span><span class="tag">Longitudinale</span><span class="tag tag-cit">🌍 cité 120 fois</span></div>
+  <div class="extrait">Voici à quoi ressemble le résumé d'un article avec tes réglages : la police de lecture, l'interligne, la taille du texte et les couleurs s'appliquent ici en direct.</div>
+  <div class="actions"><button type="button">📄 Lire la fiche</button><a href="#" onclick="return false">📕 Ouvrir le PDF</a><span class="suivi">Mon suivi :</span><button type="button">Marquer comme lu</button></div></div></div>`; }
+function controle([cle,lab,aide,type,opt]){ const v=R[cle];
+  if(type==="seg") return `<div class="pr-seg" role="radiogroup" aria-label="${esc(lab)}">${opt.map(([k,x])=>`<button type="button" role="radio" aria-checked="${String(v)===String(k)}" class="${String(v)===String(k)?"on":""}" data-pr="${cle}" data-v="${esc(k)}">${esc(x)}</button>`).join("")}</div>`;
+  if(type==="int") return `<button type="button" class="pr-int" role="switch" aria-checked="${!!v}" aria-label="${esc(lab)}" data-pr-int="${cle}"></button>`;
+  if(type==="intls"){ const k=cle.slice(1); return `<button type="button" class="pr-int" role="switch" aria-checked="${!!lsJ(k,false)}" aria-label="${esc(lab)}" data-pr-ls="${k}"></button>`; }
+  if(type==="plage") return `<span class="pr-bas"><input type="range" min="${opt[0]}" max="${opt[1]}" step="${opt[2]}" value="${+v||100}" data-pr-plage="${cle}" aria-label="${esc(lab)}"><output>${+v||100} ${opt[3]}</output><button type="button" class="pr-btn" data-pr="${cle}" data-v="100" title="Taille d'origine">↺</button></span>`;
+  if(type==="texte") return `<input class="pr-txt" data-pr-txt="${cle}" value="${esc(v)}" placeholder="${cle==="titre"?esc(titreOrigine):"Facultatif"}" aria-label="${esc(lab)}">`;
+  if(type==="themes") return `<div class="pr-th">${Object.keys(NOMS_TH).map(k=>{ const T=k==="auto"?null:RG.THEMES[k];
+    const ap=T?`<div class="ap" style="background:${T.bg}"><i style="width:30%;background:${T.carte};border:1px solid ${T.ligne}"></i><i style="width:45%;background:${T.carte};border:1px solid ${T.ligne}"></i><i style="width:12%;height:10px;background:${R.accent}"></i></div>`
+      :`<div class="ap" style="background:linear-gradient(135deg,#f5f6f8 50%,#14171c 50%)"></div>`;
+    return `<button type="button" class="${R.theme===k?"on":""}" aria-pressed="${R.theme===k}" data-pr="theme" data-v="${k}">${ap}<div class="nom">${NOMS_TH[k]}</div></button>`; }).join("")}</div>`;
+  if(type==="accent"){ const connu=ACCENTS.some(([h])=>h===R.accent);
+    return ACCENTS.map(([h,n])=>`<button type="button" class="pr-sw ${R.accent===h?"on":""}" style="background:${h}" title="${n}" aria-label="${n}" aria-pressed="${R.accent===h}" data-pr="accent" data-v="${h}"></button>`).join("")
+      +`<label class="pr-sw perso ${connu?"":"on"}" title="Couleur au choix"><input type="color" value="${esc(R.accent)}" data-pr-couleur="accent" aria-label="Couleur au choix"></label>`; }
+  if(type==="zcoul"){ const c=lsJ("lc_couleur","#ffd400"); return ZCOUL.map(([h,n])=>`<button type="button" class="pr-sw ${c===h?"on":""}" style="background:${h}" title="${n}" aria-label="${n}" aria-pressed="${c===h}" data-pr-lsv="lc_couleur" data-v="${h}"></button>`).join(""); }
+  if(type==="apercu") return "";
+  if(type==="action") return {_export:`<button type="button" class="pr-btn" data-pr-act="export">⬇ Exporter</button>`,_import:`<button type="button" class="pr-btn" data-pr-act="import">⬆ Importer…</button><input type="file" id="pr-fichier" accept=".json,application/json" hidden>`,
+    _raz:`<button type="button" class="pr-btn danger" data-pr-act="raz">↺ Remettre par défaut</button>`,_oubli:`<button type="button" class="pr-btn" data-pr-act="oubli">Oublier</button>`}[cle]||""; return ""; }
+function rendre(){ const liste=document.getElementById("pr-liste"), haut=document.getElementById("pr-defile").scrollTop;
+  liste.innerHTML=SECTIONS.map(s=>`<section class="pr-sec" id="pr-${s.id}"><h3>${s.ic} ${s.t}</h3><p>${s.p}</p>${s.l.map(l=>l[3]==="apercu"?`<div class="pr-l pr-plein" data-cherche="${esc((l[1]+" "+l[2]).toLowerCase())}" style="display:block">${apercu()}</div>`
+    :`<div class="pr-l${l[3]==="themes"||(l[3]==="seg"&&l[4].length>4)?" pr-pile":""}" data-cherche="${esc((s.t+" "+l[1]+" "+l[2]).toLowerCase())}"><div><div class="lab">${esc(l[1])}</div><div class="aide">${esc(l[2])}</div></div><div class="ctl">${controle(l)}</div></div>`).join("")}</section>`).join("")
+    +`<div class="pr-vide pr-cache" id="pr-rien">Aucun réglage ne correspond. Essaie « couleur », « police », « PDF »…</div>`;
+  document.getElementById("pr-som").innerHTML=SECTIONS.map(s=>`<a href="#pr-${s.id}" data-som="${s.id}">${s.ic} ${s.t}</a>`).join("");
+  filtrer(); document.getElementById("pr-defile").scrollTop=haut; somActif(); }
+function filtrer(){ const q=(document.getElementById("pr-q").value||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim(); let n=0;
+  document.querySelectorAll("#pr-liste .pr-sec").forEach(sec=>{ let vis=0; sec.querySelectorAll(".pr-l").forEach(l=>{ const ok=!q||l.dataset.cherche.normalize("NFD").replace(/[̀-ͯ]/g,"").includes(q); l.classList.toggle("pr-cache",!ok); vis+=ok; });
+    sec.classList.toggle("pr-cache",!vis); n+=vis; });
+  document.getElementById("pr-rien").classList.toggle("pr-cache",!!n); }
+function somActif(){ const d=document.getElementById("pr-defile"); let act=SECTIONS[0].id;
+  SECTIONS.forEach(s=>{ const el=document.getElementById("pr-"+s.id); if(el&&el.offsetTop-40<=d.scrollTop) act=s.id; });
+  document.querySelectorAll("#pr-som a").forEach(a=>a.classList.toggle("on",a.dataset.som===act)); }
+let tempoEtat; function enregistrer(redessiner){ RG.ecrire(R); const e=document.getElementById("pr-etat"); e.textContent="✓ Enregistré"; clearTimeout(tempoEtat); tempoEtat=setTimeout(()=>e.textContent="Chaque changement s'applique et s'enregistre tout de suite.",1600);
+  if(redessiner) rendre(); if(typeof window.lancer==="function"&&["parPage"].includes(redessiner)) try{ lancer(); }catch(x){} }
+const conv=(cle,v)=>typeof RG.DEF[cle]==="number"?+v:v;
+document.addEventListener("click",e=>{ if(!e.target.closest("#pr")) return;
+  const b=e.target.closest("[data-pr]"); if(b){ const k=b.dataset.pr; R[k]=conv(k,b.dataset.v); enregistrer(k); return; }
+  const i=e.target.closest("[data-pr-int]"); if(i){ const k=i.dataset.prInt; R[k]=!R[k]; i.setAttribute("aria-checked",R[k]); enregistrer(); return; }
+  const ls=e.target.closest("[data-pr-ls]"); if(ls){ const k=ls.dataset.prLs, v=!lsJ(k,false); lsSet(k,v); ls.setAttribute("aria-checked",v);
+    const lec=document.getElementById("lecteur"); if(lec){ const cls=k==="lc_nuit"?"nuit":"panneau", bt=document.getElementById(k==="lc_nuit"?"lc-nuit":"lc-panneau"); lec.classList.toggle(cls,v); if(bt) bt.classList.toggle("on",v); } enregistrer(); return; }
+  const lv=e.target.closest("[data-pr-lsv]"); if(lv){ lsSet(lv.dataset.prLsv,lv.dataset.v); enregistrer(true); toast("✓ Couleur de surlignage changée (au prochain rechargement de la liseuse)"); return; }
+  const a=e.target.closest("[data-pr-act]"); if(a){ const act=a.dataset.prAct;
+    if(act==="export"){ const blob=new Blob([JSON.stringify({reglages:R,liseuse:{lc_couleur:lsJ("lc_couleur","#ffd400"),lc_nuit:lsJ("lc_nuit",false),lc_panneau:lsJ("lc_panneau",false)}},null,2)],{type:"application/json"});
+      const u=URL.createObjectURL(blob), l=document.createElement("a"); l.href=u; l.download="mes-reglages-bibliotheque.json"; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(u),2000); toast("✓ Réglages exportés"); }
+    if(act==="import") document.getElementById("pr-fichier").click();
+    if(act==="oubli"){ try{ localStorage.removeItem("lc_pos"); localStorage.removeItem("lc_echelle"); }catch(x){} toast("✓ Pages et zooms oubliés"); }
+    if(act==="raz"){ if(!a.classList.contains("confirmer")){ a.classList.add("confirmer"); a.textContent="Clique encore pour confirmer"; setTimeout(()=>{ if(a.isConnected){ a.classList.remove("confirmer"); a.textContent="↺ Remettre par défaut"; } },4000); return; }
+      R=Object.assign({},RG.DEF); enregistrer(true); toast("✓ Apparence d'origine rétablie"); }
+    return; }
+  const s=e.target.closest("[data-som]"); if(s){ e.preventDefault(); document.getElementById("pr-"+s.dataset.som).scrollIntoView({behavior:R.anim?"smooth":"auto"}); }
+  if(e.target.id==="pr-ret") fermer(); });
+document.addEventListener("input",e=>{ const p=e.target.closest("[data-pr-plage]"); if(p){ R[p.dataset.prPlage]=+p.value; p.nextElementSibling.textContent=p.value+" %"; enregistrer(); return; }
+  const t=e.target.closest("[data-pr-txt]"); if(t){ R[t.dataset.prTxt]=t.value.slice(0,80); enregistrer(); return; }
+  const c=e.target.closest("[data-pr-couleur]"); if(c){ R.accent=c.value; enregistrer(); return; }
+  if(e.target.id==="pr-q") filtrer(); });
+document.addEventListener("change",e=>{ if(e.target.closest("[data-pr-couleur]")) rendre();
+  if(e.target.id==="pr-fichier"){ const fi=e.target.files[0]; if(!fi) return; fi.text().then(x=>{ const j=JSON.parse(x), r=j.reglages||j; if(!r||typeof r!=="object") throw 0;
+      R=Object.assign({},RG.DEF); for(const k in RG.DEF) if(k in r&&typeof r[k]===typeof RG.DEF[k]) R[k]=r[k];
+      if(j.liseuse) for(const k of ["lc_couleur","lc_nuit","lc_panneau"]) if(k in j.liseuse) lsSet(k,j.liseuse[k]);
+      enregistrer(true); toast("✓ Réglages importés"); }).catch(()=>toast("⚠ Ce fichier n'est pas un fichier de réglages")); e.target.value=""; } });
+function ouvrir(){ R=RG.lire(); document.getElementById("pr").classList.add("ouvert"); document.body.style.overflow="hidden"; rendre(); document.getElementById("pr-q").value=""; filtrer(); document.getElementById("pr-ret").focus(); }
+function fermer(){ document.getElementById("pr").classList.remove("ouvert"); if(!document.querySelector("#mlp.ouvert,#vt-fond.ouvert,#vue.ouvert,#tb-fond.ouvert")) document.body.style.overflow=""; }
+document.getElementById("pr-defile").addEventListener("scroll",somActif,{passive:true});
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&document.getElementById("pr").classList.contains("ouvert")){ e.stopPropagation(); fermer(); } },true);
+// Titre, petit mot d'accueil
+window.majTitre=()=>{ const h1=document.querySelector("header h1"); if(!h1) return; if(!titreOrigine){ titreOrigine=h1.textContent.replace(/^\S+\s/,"").trim(); h1.dataset.icone=(h1.textContent.match(/^\S+/)||[""])[0]; }
+  const r=window.REG||{}, t=(r.titre||"").trim()||titreOrigine; h1.textContent=(h1.dataset.icone?h1.dataset.icone+" ":"")+t; document.title=t;
+  let s=document.getElementById("salut"); if(!s){ s=document.createElement("div"); s.id="salut"; h1.after(s); }
+  if(r.salut){ const hr=new Date().getHours(), mot=hr<5?"Bonne nuit":hr<12?"Bonjour":hr<18?"Bon après-midi":"Bonsoir";
+    const d=new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"}); s.textContent=`${mot}${r.prenom?" "+r.prenom.trim():""} · ${d}`; } else s.textContent=""; };
+window.majTitre();
+// Bouton dans la barre des vues + page d'ouverture
+const ajouterNav=()=>{ const nav=document.getElementById("nav-vues"); if(!nav) return setTimeout(ajouterNav,200);
+  if(!nav.querySelector("#pr-nav")){ nav.insertAdjacentHTML("beforeend",'<button id="pr-nav" title="Paramètres d\'affichage">⚙️ Paramètres</button>'); document.getElementById("pr-nav").onclick=e=>{ e.stopPropagation(); ouvrir(); }; }
+  setTimeout(()=>{ const b=document.getElementById("pr-nav"); if(b) nav.appendChild(b); },1500); };
+ajouterNav();
+const demarrer=(essai=0)=>{ const d=(window.REG||{}).demarrage; if(!d||d==="recherche") return;
+  const b=document.getElementById({lectures:"ml-nav",veille:"vt-nav"}[d])||(d==="graphiques"?document.querySelector('#nav-vues [data-v="carte"]'):null);
+  if(b) b.click(); else if(essai<25) setTimeout(()=>demarrer(essai+1),200); };
+addEventListener("load",()=>setTimeout(demarrer,300));
+})();
+</script>
 <script>
 (()=>{ // en-tête compact au défilement
   let compact=false;
-  const maj=()=>{ const y=scrollY;
+  const maj=()=>{ const y=scrollY; if(document.documentElement.classList.contains("sans-compact")){ if(compact){ compact=false; document.body.classList.remove("compact"); } return; }
     if(!compact&&y>180){ compact=true; document.body.classList.add("compact"); }
     else if(compact&&y<40){ compact=false; document.body.classList.remove("compact","filtres-ouverts"); } };
   addEventListener("scroll",maj,{passive:true});

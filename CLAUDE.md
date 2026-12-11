@@ -163,3 +163,6 @@ simplement, une question à la fois. Il n'a pas besoin de savoir coder : fais le
 - Mise à jour complète : `Mettre_a_jour.bat` / `./mettre_a_jour.sh` (s'arrête et prévient si une étape échoue ; ne
   lance pas la veille).
 - Réparation : `Reparer l'installation.bat` / `./reparer_installation.sh` (dépendances de `requirements.txt`).
+
+## Design et paramètres d'affichage
+La page « ⚙️ Paramètres » (bouton dans la barre des vues) règle l'apparence pour chaque utilisateur, dans son navigateur (localStorage « reglages ») : thème (auto, clair, brume, sépia, sombre, ardoise, nuit, contraste élevé), couleur principale, fond, coins, relief, taille du texte, polices de l'interface et de lecture, interligne, densité, largeur, articles par page, éléments des cartes, nom de la bibliothèque, prénom et message d'accueil, page d'ouverture, réglages de la liseuse, animations ; export, import et remise à zéro. Les réglages sont appliqués dès le chargement par le script « reglages-init » du <head> (variables CSS) ; le style « design-2 » s'appuie sur ces variables. Toute nouvelle vue doit utiliser ces variables (pas de couleur codée en dur).
