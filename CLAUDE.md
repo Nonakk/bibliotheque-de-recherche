@@ -136,7 +136,12 @@ simplement, une question à la fois. Il n'a pas besoin de savoir coder : fais le
 - Construction : `py scripts/construire_recherche.py`, à partir de `scripts/recherche_gabarit.html`. On y trouve :
   - la recherche plein texte, la liseuse PDF.js et la traduction ;
   - Références, Graphiques, Explorer (alimentées par `construire_references.py`) ;
-  - Mes lectures, Veille, Tableaux.
+  - Mes lectures, Veille, Tableaux ;
+  - l'accueil : tous les articles (avec ou sans fiche), par pages de 20, avec un choix de tri ;
+  - sur chaque article (accueil, recherche, Veille) : « 🌍 cité N fois » dans le monde, avec une bulle au survol
+    (citations par an, rang dans la bibliothèque, articles de la bibliothèque qui le citent ou qu'il cite). Les chiffres
+    viennent de `references_vues.json` ; pour la veille, de `scripts/citations_veille.py` (OpenAlex, cache de 7 jours
+    dans `data/veille_citations.json`, lancé par `construire_recherche.py` ; sans réseau, il garde le cache).
 - Interface : le système de design commun est à la fin du gabarit (`<style id="systeme">`), avec la fonction `toast()`.
   Pour toute nouvelle vue :
   - réutiliser les variables et les classes existantes ;
