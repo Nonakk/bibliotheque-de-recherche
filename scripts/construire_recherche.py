@@ -46,13 +46,17 @@ for f in sorted((SORTIES / "fiches").glob("*.md")):
     res = re.search(r"## Résumé\s*\n(.*?)(?=\n## )", t, re.S)
     titre = t.split("\n")[0].lstrip("# ").strip()
     e = index_pdf.get(doi, {})
+    if not doi:  # article sans DOI : on retrouve son PDF par « Auteur + année » (nom de la fiche, ex. Licata2007_...)
+        cle = f.stem.split("_")[0].lower()
+        doi, e = next(((k, v) for k, v in index_pdf.items() if not k.startswith("10.")
+                       and re.sub(r"[^a-z0-9]", "", f"{v.get('auteur','')}{v.get('annee','')}".lower()) == re.sub(r"[^a-z0-9]", "", cle)), ("", {}))
     fiches.append({"id": "f:" + f.stem, "kind": "fiche", "titre": titre, "apa": champ("Référence APA"),
                    "theme": e.get("theme") or champ("Thématique").split("→")[0].strip(),
                    "etoiles": champ("Pertinence").count("★"), "design": champ("Type d"),
                    "population": champ("Population"), "resume": (res.group(1).strip() if res else ""),
-                   "texte": t, "doi": doi, "pdf": url_fichier(e["chemin"]) if e.get("chemin") else "",
+                   "texte": t, "doi": doi if doi.startswith("10.") else "", "cle": doi, "pdf": url_fichier(e["chemin"]) if e.get("chemin") else "",
                    "zotero": cle_zotero.get(doi, ""), "annee": str(e.get("annee") or "")})
-fiche_par_doi = {x["doi"]: x["id"] for x in fiches if x["doi"]}
+fiche_par_doi = {x["cle"]: x["id"] for x in fiches if x["cle"]}
 
 # --- Passages des PDF (page par page) -------------------------------------------------------
 passages, articles = [], []
