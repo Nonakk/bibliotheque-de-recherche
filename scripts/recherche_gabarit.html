@@ -1332,8 +1332,22 @@ charger(); setInterval(()=>{ if(!document.hidden) charger(); },120000);
 .ml-lu{color:var(--ok)!important;border-color:var(--ok)!important}
 .ml-wl{color:#c46a00!important;border-color:#e08a1e!important}
 #ml-etat{font-size:12px;color:var(--doux)}
+/* Mes lectures : une vraie page (comme la Veille), avec les cartes de l'accueil */
+#mlp{position:fixed;inset:0;z-index:39;background:var(--bg);display:none;flex-direction:column}
+#mlp.ouvert{display:flex}
+body.mlp-ouvert #tiroir{z-index:42}
+#mlp-tete{background:var(--carte);border-bottom:1px solid var(--ligne);padding:12px 16px}
+#mlp-tete h2{margin:0;font-size:19px;flex:1}
+#mlp-tete .barre{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#mlp-tete button{font-size:13px;border:1px solid var(--ligne);border-radius:8px;padding:4px 10px;background:var(--carte);color:var(--accent);cursor:pointer}
+#mlp-tete button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+#mlp-tete input,#mlp-tete select{font-size:13px;padding:4px 8px;border:1px solid var(--ligne);border-radius:8px;background:var(--bg);color:var(--texte)}
+#mlp-liste{flex:1;overflow:auto;padding:12px 16px;max-width:980px;width:100%;margin:0 auto;box-sizing:border-box}
+.mlp-suivi{font-size:13px;color:var(--doux);margin:6px 0 2px}
+.mlp-suivi .n{white-space:pre-wrap;font-size:14px;color:var(--texte);background:var(--accent2);border-radius:8px;padding:6px 10px;margin-top:4px}
 </style>
-<div id="ml-fond" role="dialog" aria-modal="true" aria-label="Mes lectures"><div id="ml-boite"></div></div>
+<div id="ml-fond" role="dialog" aria-modal="true" aria-label="Mes 3 lignes"><div id="ml-boite"></div></div>
+<div id="mlp" role="region" aria-label="Mes lectures"><div id="mlp-tete"></div><div id="mlp-liste"></div></div>
 <script>
 (()=>{
 const KEY="mes_lectures", SERVEUR=location.protocol.startsWith("http");
@@ -1354,8 +1368,8 @@ let tempo; function sauver(){ try{ localStorage.setItem(KEY,JSON.stringify(L)); 
     const el=document.getElementById("ml-etat"); if(el) el.textContent=etat; },300); }
 const auj=()=>new Date().toISOString().slice(0,10);
 function titreDe(doi){ const f=FICHES[doi]; return f?f.titre:((L[doi]||{}).titre||doi); }
-function basculerWl(doi){ const e=L[doi]||{}; e.wishlist=!e.wishlist; e.titre=titreDe(doi); e.maj=new Date().toISOString(); L[doi]=e; sauver(); majBoutons(); if($f().classList.contains("ouvert")&&!document.getElementById("ml-texte")) liste(); }
-function basculerLu(doi){ const e=L[doi]||{}; e.lu=!e.lu; e.date=e.lu?auj():""; e.titre=titreDe(doi); e.maj=new Date().toISOString(); L[doi]=e; sauver(); majBoutons(); if($f().classList.contains("ouvert")&&!document.getElementById("ml-texte")) liste(); }
+function basculerWl(doi){ const e=L[doi]||{}; e.wishlist=!e.wishlist; e.titre=titreDe(doi); e.maj=new Date().toISOString(); L[doi]=e; sauver(); majBoutons(); if(pageOuverte()) liste(true); }
+function basculerLu(doi){ const e=L[doi]||{}; e.lu=!e.lu; e.date=e.lu?auj():""; e.titre=titreDe(doi); e.maj=new Date().toISOString(); L[doi]=e; sauver(); majBoutons(); if(pageOuverte()) liste(true); }
 const $f=()=>document.getElementById("ml-fond"), $b=()=>document.getElementById("ml-boite");
 function fermerSans(){ $f().classList.remove("ouvert"); }
 function fermer(){ const t=document.getElementById("ml-texte"); // une note en cours n'est jamais perdue
@@ -1368,18 +1382,45 @@ function notes(doi){ const e=L[doi]||{}; $b().innerHTML=`<h2>✎ Mes 3 lignes</h
   $f().classList.add("ouvert"); document.getElementById("ml-texte").focus();
   document.getElementById("ml-annule").onclick=fermerSans;
   document.getElementById("ml-ok").onclick=()=>{ const n=document.getElementById("ml-texte").value.trim(), lu=document.getElementById("ml-cl").checked;
-    L[doi]=Object.assign(L[doi]||{},{notes:n,lu,date:lu?((L[doi]||{}).date||auj()):"",titre:titreDe(doi),maj:new Date().toISOString()}); sauver(); majBoutons(); fermerSans(); }; }
-let filtre="a_lire";
-function liste(){ const fs=Object.values(FICHES).sort((a,b)=>(b.etoiles||0)-(a.etoiles||0)||String(a.titre).localeCompare(b.titre));
-  const nLu=fs.filter(f=>(L[f.doi.toLowerCase()]||{}).lu).length, pc=fs.length?Math.round(100*nLu/fs.length):0;
-  const vis=fs.filter(f=>{ const e=L[f.doi.toLowerCase()]||{}; return filtre==="tous"||(filtre==="lus"?e.lu:filtre==="notes"?!!e.notes:filtre==="wishlist"?!!e.wishlist:!e.lu); });
-  $b().innerHTML=`<div style="display:flex;align-items:center;gap:10px"><button id="ml-ferme">← Retour</button><h2 style="margin:0">📖 Mes lectures</h2></div><div class="barre"><div class="ml-prog" title="${nLu} sur ${fs.length}"><div style="width:${pc}%"></div></div><b>${nLu} / ${fs.length} articles lus (${pc} %)</b></div>
-  <div class="barre">${[["wishlist","☆ Wishlist ("+fs.filter(f=>(L[f.doi.toLowerCase()]||{}).wishlist).length+")"],["a_lire","Pas encore lus"],["lus","Lus"],["notes","Avec mes 3 lignes"],["tous","Tous"]].map(([k,t])=>`<button data-mlf="${k}" class="${filtre===k?"on":""}">${t}</button>`).join("")}
-  </div><div id="ml-etat">${esc(etat)}</div>
-  ${vis.map(f=>{ const d=f.doi.toLowerCase(), e=L[d]||{}; return `<div class="ml-art"><div class="t">${"★".repeat(f.etoiles||0)} ${esc(f.titre)}</div>
-    <div class="m">${esc(f.theme||"")}${e.lu?` · lu le ${esc(e.date||"")}`:""}</div>${e.notes?`<div class="n">${esc(e.notes)}</div>`:""}
-    <div class="barre" style="margin:4px 0 0"><button data-lu="${esc(d)}" class="${e.lu?"ml-lu":""}" aria-pressed="${!!e.lu}">${e.lu?"✓ Lu":"Marquer comme lu"}</button><button data-wl="${esc(d)}" class="${e.wishlist?"ml-wl":""}" aria-pressed="${!!e.wishlist}">${e.wishlist?"★ Wishlist":"☆ Wishlist"}</button><button data-notes="${esc(d)}">✎ Mes 3 lignes</button><button data-fiche="${esc(f.id)}">📄 Fiche</button></div></div>`; }).join("")||`<p class="vide">${{wishlist:`Ta wishlist est vide. Clique « ☆ Wishlist » sur un article${(D.P||{}).zotero?" (ou touche 2 dans Zotero)":""} pour l'y mettre.`,lus:"Aucun article marqué lu pour l'instant.",notes:"Tu n'as encore écrit aucune « 3 lignes ».",a_lire:"Bravo, tout est lu !",tous:"Aucun article."}[filtre]||"Rien ici."}</p>`}`;
-  $f().classList.add("ouvert"); }
+    L[doi]=Object.assign(L[doi]||{},{notes:n,lu,date:lu?((L[doi]||{}).date||auj()):"",titre:titreDe(doi),maj:new Date().toISOString()}); sauver(); majBoutons(); fermerSans(); if(pageOuverte()) liste(true); }; }
+let filtre="a_lire", chercheML="", triML="note", pageML=1;
+try{ const x=localStorage.getItem("ml_tri"); if(x) triML=x; }catch(e){}
+const pageOuverte=()=>document.getElementById("mlp").classList.contains("ouvert");
+const TRIS_ML={note:"Les mieux notés d'abord",lu:"Lus récemment d'abord",cites:"Les plus cités dans le monde",recent:"Les plus récents d'abord",titre:"Titre (A → Z)",theme:"Thème (A → Z)"};
+function ouvrirPage(){ document.getElementById("mlp").classList.add("ouvert"); document.body.classList.add("mlp-ouvert"); document.body.style.overflow="hidden";
+  document.querySelectorAll("#nav-vues button").forEach(b=>b.classList.toggle("on",b.id==="ml-nav")); }
+function fermerPage(){ document.getElementById("mlp").classList.remove("ouvert"); document.body.classList.remove("mlp-ouvert"); document.body.style.overflow="";
+  document.getElementById("tiroir").classList.remove("ouvert"); const b=document.getElementById("ml-nav"); if(b) b.classList.remove("on"); }
+function liste(garderPlace){ const boite=document.getElementById("mlp-liste"), haut=garderPlace?boite.scrollTop:0;
+  const fs=Object.values(FICHES), de=f=>L[f.doi.toLowerCase()]||{};
+  const nLu=fs.filter(f=>de(f).lu).length, pc=fs.length?Math.round(100*nLu/fs.length):0;
+  const n={wishlist:fs.filter(f=>de(f).wishlist).length,a_lire:fs.length-nLu,lus:nLu,notes:fs.filter(f=>de(f).notes).length,tous:fs.length};
+  const mots=chercheML.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").split(/\s+/).filter(Boolean);
+  const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
+  let vis=fs.filter(f=>{ const e=de(f); return filtre==="tous"||(filtre==="lus"?e.lu:filtre==="notes"?!!e.notes:filtre==="wishlist"?!!e.wishlist:!e.lu); })
+    .filter(f=>{ if(!mots.length) return true; const h=norm(f.titre+" "+(f.theme||"")+" "+(de(f).notes||"")+" "+(f.resume||"")); return mots.every(m=>h.includes(m)); });
+  const c=(a,b)=>String(a).localeCompare(String(b),"fr",{sensitivity:"base"}), parNote=(a,b)=>(b.etoiles||0)-(a.etoiles||0)||(+b.annee||0)-(+a.annee||0)||c(a.titre,b.titre);
+  const cit=f=>{ const v=typeof citesDe==="function"?citesDe(f.doi):null; return v==null?-1:v; };
+  vis.sort({note:parNote,lu:(a,b)=>c(de(b).date||"",de(a).date||"")||parNote(a,b),cites:(a,b)=>cit(b)-cit(a)||parNote(a,b),
+    recent:(a,b)=>(+b.annee||0)-(+a.annee||0)||parNote(a,b),titre:(a,b)=>c(a.titre.replace(/^.*?\)\s*[—-]\s*/,""),b.titre.replace(/^.*?\)\s*[—-]\s*/,"")),theme:(a,b)=>c(a.theme||"~",b.theme||"~")||parNote(a,b)}[triML]||parNote);
+  const PP=20, nbP=Math.max(1,Math.ceil(vis.length/PP)); pageML=Math.min(Math.max(1,pageML),nbP);
+  const d0=(pageML-1)*PP, vus=vis.slice(d0,d0+PP);
+  const pages=nbP>1?`<nav class="pagination" aria-label="Pages">`+(pageML>1?`<button data-mlpg="${pageML-1}">← Précédente</button>`:"")
+    +Array.from({length:nbP},(_,i)=>`<button data-mlpg="${i+1}" class="${i+1===pageML?"on":""}" ${i+1===pageML?'aria-current="page"':""}>${i+1}</button>`).join("")
+    +(pageML<nbP?`<button data-mlpg="${pageML+1}">Suivante →</button>`:"")+`</nav>`:"";
+  const tete=document.getElementById("mlp-tete"), focusRech=document.activeElement&&document.activeElement.id==="mlp-q";
+  tete.innerHTML=`<div style="display:flex;align-items:center;gap:10px"><button id="ml-ferme">← Retour</button><h2>📖 Mes lectures</h2></div>
+   <div class="barre"><div class="ml-prog" title="${nLu} sur ${fs.length}"><div style="width:${pc}%"></div></div><b>${nLu} / ${fs.length} articles lus (${pc} %)</b></div>
+   <div class="barre">${[["wishlist","☆ Wishlist"],["a_lire","Pas encore lus"],["lus","Lus"],["notes","Avec mes 3 lignes"],["tous","Tous"]].map(([k,x])=>`<button data-mlf="${k}" class="${filtre===k?"on":""}">${x} (${n[k]})</button>`).join("")}
+    <select id="mlp-tri" aria-label="Trier">${Object.entries(TRIS_ML).map(([k,v])=>`<option value="${k}" ${k===triML?"selected":""}>Trier : ${v}</option>`).join("")}</select>
+    <input id="mlp-q" placeholder="Chercher (titre, thème, mes 3 lignes)…" value="${esc(chercheML)}" style="flex:1;min-width:180px"></div><div id="ml-etat">${esc(etat)}</div>`;
+  if(focusRech){ const q=document.getElementById("mlp-q"); q.focus(); q.setSelectionRange(q.value.length,q.value.length); }
+  const cartes=vus.map(f=>{ const e=de(f); let h=carteFiche([])(f);
+    const suivi=(e.lu||e.wishlist||e.notes)?`<div class="mlp-suivi">${e.lu?`✓ Lu${e.date?" le "+esc(new Date(e.date).toLocaleDateString("fr-FR")):""}`:""}${e.wishlist?(e.lu?" · ":"")+"★ dans ta wishlist":""}${e.notes?`<div class="n"><b>Mes 3 lignes :</b>\n${esc(e.notes)}</div>`:""}</div>`:"";
+    const i=h.indexOf('<div class="actions">'); return i<0?h:h.slice(0,i)+suivi+h.slice(i); }).join("");
+  boite.innerHTML=vis.length?`<div class="info" style="margin:0 0 8px">${vis.length} article(s) · ${d0+1} à ${d0+vus.length}</div>`+pages+cartes+pages
+    :`<p class="vide">${mots.length?"Aucun article ne correspond à ta recherche. Efface-la ou choisis « Tous ».":{wishlist:"Ta wishlist est vide. Clique « ☆ Wishlist » sur un article (ou touche 2 dans Zotero) pour l'y mettre.",lus:"Aucun article marqué lu pour l'instant.",notes:"Tu n'as encore écrit aucune « 3 lignes ».",a_lire:"Bravo, tout est lu !",tous:"Aucun article."}[filtre]||"Rien ici."}</p>`;
+  if(typeof bind==="function") bind(); majBoutons(); boite.scrollTop=haut; ouvrirPage(); }
 function majBoutons(){ document.querySelectorAll("[data-wl]").forEach(b=>{ const e=L[b.dataset.wl]||{}; b.textContent=e.wishlist?"★ Wishlist":"☆ Wishlist"; b.classList.toggle("ml-wl",!!e.wishlist); b.setAttribute("aria-pressed",!!e.wishlist); });
   document.querySelectorAll("[data-lu]").forEach(b=>{ const e=L[b.dataset.lu]||{}; b.textContent=e.lu?"✓ Lu":"Marquer comme lu"; b.classList.toggle("ml-lu",!!e.lu); b.setAttribute("aria-pressed",!!e.lu); });
   document.querySelectorAll("[data-notes]").forEach(b=>{ const e=L[b.dataset.notes]||{}; b.textContent=e.notes?"✎ Mes 3 lignes ✓":"✎ Mes 3 lignes"; }); }
@@ -1392,15 +1433,18 @@ document.addEventListener("click",e=>{
   const wl=e.target.closest("[data-wl]"); if(wl){ e.preventDefault(); e.stopPropagation(); basculerWl(wl.dataset.wl); return; }
   const lu=e.target.closest("[data-lu]"); if(lu){ e.preventDefault(); e.stopPropagation(); basculerLu(lu.dataset.lu); return; }
   const n=e.target.closest("[data-notes]"); if(n){ e.preventDefault(); e.stopPropagation(); notes(n.dataset.notes); return; }
-  const fl=e.target.closest("[data-mlf]"); if(fl){ filtre=fl.dataset.mlf; liste(); return; }
-  if(e.target.id==="ml-ferme"||e.target.id==="ml-fond") fermer();
-  const fi=e.target.closest("#ml-boite [data-fiche]"); if(fi){ const f=(D.fiches||[]).find(x=>x.id===fi.dataset.fiche); if(f){ fermer();
-    document.getElementById("fiche").innerHTML=md(f.texte)+boutons({pdf:f.pdf,zotero:f.zotero,doi:f.doi}); document.getElementById("tiroir").classList.add("ouvert"); } }
+  const fl=e.target.closest("[data-mlf]"); if(fl){ filtre=fl.dataset.mlf; pageML=1; liste(); return; }
+  const pg=e.target.closest("[data-mlpg]"); if(pg){ pageML=+pg.dataset.mlpg; liste(); return; }
+  if(e.target.id==="ml-ferme"){ fermerPage(); return; }
+  if(e.target.id==="ml-fond") fermer();
 },true);
-document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&$f().classList.contains("ouvert")){ e.stopPropagation(); fermer(); } },true);
+document.addEventListener("keydown",e=>{ if(e.key!=="Escape") return; if($f().classList.contains("ouvert")){ e.stopPropagation(); fermer(); return; }
+  if(pageOuverte()&&!document.querySelector("#lecteur.ouvert,#nz-fond.ouvert,#tiroir.ouvert")){ e.stopPropagation(); fermerPage(); } },true);
+document.addEventListener("input",e=>{ if(e.target.id==="mlp-q"){ chercheML=e.target.value; pageML=1; liste(); } });
+document.addEventListener("change",e=>{ if(e.target.id==="mlp-tri"){ triML=e.target.value; pageML=1; try{ localStorage.setItem("ml_tri",triML); }catch(x){} liste(); } });
 const ajouterNav=()=>{ const nav=document.getElementById("nav-vues"); if(!nav) return setTimeout(ajouterNav,200);
   if(!nav.querySelector("#ml-nav")) nav.insertAdjacentHTML("beforeend",'<button id="ml-nav">📖 Mes lectures</button>');
-  document.getElementById("ml-nav").onclick=async e=>{ e.stopPropagation(); filtre=Object.values(L).some(x=>x.wishlist)?"wishlist":"a_lire"; liste(); await charger(); liste(); }; };
+  document.getElementById("ml-nav").onclick=async e=>{ e.stopPropagation(); filtre=Object.values(L).some(x=>x.wishlist)?"wishlist":"a_lire"; pageML=1; liste(); await charger(); liste(true); }; };
 let apport=null;
 if(SERVEUR&&location.hash.startsWith("#import=")){
   try{ apport=JSON.parse(decodeURIComponent(location.hash.slice(8))); }catch(e){}
@@ -1416,7 +1460,7 @@ const importer=()=>{ if(!apport) return; let n=0; const maintenant=new Date().to
 ajouterNav(); charger().then(importer);
 // Synchronisation avec Zotero pendant que la page est ouverte : toutes les minutes (et au retour sur l'onglet)
 if(SERVEUR){ const rafraichir=async()=>{ if(document.hidden||document.getElementById("ml-texte")) return; const avant=JSON.stringify(L); await charger();
-    if(JSON.stringify(L)!==avant){ majBoutons(); if($f().classList.contains("ouvert")) liste(); toast("↻ Synchronisé avec Zotero"); } };
+    if(JSON.stringify(L)!==avant){ majBoutons(); if(pageOuverte()) liste(true); toast("↻ Synchronisé avec Zotero"); } };
   setInterval(rafraichir,60000); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) rafraichir(); }); }
 })();
 </script>
