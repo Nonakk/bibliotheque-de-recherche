@@ -1935,6 +1935,13 @@ html[data-theme="contraste"] .tag{outline:1px solid currentColor}
 .pr-apercu .res{margin:0;animation:none}
 .pr-pile{grid-template-columns:1fr}.pr-pile .ctl{justify-content:flex-start}
 .pr-cache{display:none!important}
+header .centre{position:relative}
+#pr-nav{position:absolute;top:0;right:0;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--ligne);background:var(--carte);color:var(--texte);border-radius:999px;padding:6px 13px;font:600 13.5px/1.2 inherit;cursor:pointer;box-shadow:var(--ombre-1);transition:background .15s,transform .3s}
+#pr-nav:hover{background:var(--survol)}
+#pr-nav:hover{transform:rotate(0)}#pr-nav:active{transform:scale(.96)}
+header h1{padding-right:150px}
+body.compact #pr-nav{padding:4px 10px}
+@media (max-width:600px){#pr-nav span{display:none}#pr-nav{padding:6px 9px}header h1{padding-right:48px}}
 .pr-vide{color:var(--doux);padding:30px 0;text-align:center}
 @media (max-width:760px){#pr-corps{grid-template-columns:1fr}#pr-som{display:none}.pr-l{grid-template-columns:1fr}.pr-l .ctl{justify-content:flex-start}}
 </style>
@@ -2070,10 +2077,10 @@ window.majTitre=()=>{ const h1=document.querySelector("header h1"); if(!h1) retu
     const d=new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"}); s.textContent=`${mot}${r.prenom?" "+r.prenom.trim():""} · ${d}`; } else s.textContent=""; };
 window.majTitre();
 // Bouton dans la barre des vues + page d'ouverture
-const ajouterNav=()=>{ const nav=document.getElementById("nav-vues"); if(!nav) return setTimeout(ajouterNav,200);
-  if(!nav.querySelector("#pr-nav")){ nav.insertAdjacentHTML("beforeend",'<button id="pr-nav" title="Paramètres d\'affichage">⚙️ Paramètres</button>'); document.getElementById("pr-nav").onclick=e=>{ e.stopPropagation(); ouvrir(); }; }
-  setTimeout(()=>{ const b=document.getElementById("pr-nav"); if(b) nav.appendChild(b); },1500); };
-ajouterNav();
+// Bouton « Paramètres » en haut à droite de l'en-tête
+(()=>{ const c=document.querySelector("header .centre"); if(!c||document.getElementById("pr-nav")) return;
+  c.insertAdjacentHTML("afterbegin",'<button id="pr-nav" type="button" title="Paramètres d\'affichage" aria-label="Paramètres">⚙️<span> Paramètres</span></button>');
+  document.getElementById("pr-nav").onclick=e=>{ e.stopPropagation(); ouvrir(); }; })();
 const demarrer=(essai=0)=>{ const d=(window.REG||{}).demarrage; if(!d||d==="recherche") return;
   const b=document.getElementById({lectures:"ml-nav",veille:"vt-nav"}[d])||(d==="graphiques"?document.querySelector('#nav-vues [data-v="carte"]'):null);
   if(b) b.click(); else if(essai<25) setTimeout(()=>demarrer(essai+1),200); };
