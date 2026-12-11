@@ -1267,8 +1267,25 @@ document.addEventListener("click",e=>{ const b=e.target.closest("[data-nz]"); if
   $box=document.getElementById("nz-boite");
   $box.innerHTML=`<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><button class="b" id="nz-ret">← Retour</button>${pdf?`<a class="b" id="nz-pdf" href="${esc(pdf.getAttribute("href").split("#")[0])}">📕 Ouvrir le PDF (surlignages et panneau)</a>`:""}</div>
     <h2>${esc(titre.trim())}</h2><div class="m">${x.notes.length} note(s) et ${x.annotations} surlignage(s) dans Zotero. Ce que tu écris dans Zotero apparaît ici tout seul.</div>
-    ${x.notes.length?x.notes.map(n=>`<div class="lc-note"><div class="m">${esc((n.maj||"").slice(0,16))}</div>${nettoyerNote(n.html)}</div>`).join(""):'<div class="vide">Pas de note : tes surlignages sont visibles en ouvrant le PDF.</div>'}`;
-  document.getElementById("nz-fond").classList.add("ouvert"); document.getElementById("nz-ret").onclick=fermer; });
+    ${x.notes.length?x.notes.map(n=>`<div class="lc-note"><div class="m">${esc((n.maj||"").slice(0,16))}</div>${nettoyerNote(n.html)}</div>`).join(""):'<div class="vide">Pas encore de note sur cet article.</div>'}
+    ${x.annotations||pdf?'<h3 style="margin:14px 0 8px;font-size:16px">🖍 Mes surlignages</h3><div id="nz-annots"><div class="vide">Chargement…</div></div>':""}`;
+  document.getElementById("nz-fond").classList.add("ouvert"); document.getElementById("nz-ret").onclick=fermer;
+  if(pdf) surlignages(pdf.getAttribute("href").split("#")[0], titre.trim()); });
+// Les surlignages et commentaires de l'article (Zotero + bibliothèque), un clic ouvre le PDF au bon endroit
+async function surlignages(url, titre){ const box=document.getElementById("nz-annots"); if(!box) return;
+  let A; try{ const r=await fetch("/api/annotations?pdf="+encodeURIComponent(decodeURIComponent(url).replace(/^\.?\//,"")),{cache:"no-store"}); if(!r.ok) throw 0; A=await r.json(); }
+  catch(e){ box.innerHTML='<div class="vide">Le serveur de la bibliothèque ne répond pas : ouvre le PDF pour voir tes surlignages.</div>'; return; }
+  const L=(A.annotations||[]).filter(a=>a.texte||a.commentaire);
+  if(!L.length){ box.innerHTML='<div class="vide">Aucun surlignage pour l\'instant. Ouvre le PDF, sélectionne un passage et choisis une couleur.</div>'; return; }
+  const leg=(()=>{ try{ return JSON.parse(localStorage.getItem("lc_legende")||"{}"); }catch(e){ return {}; } })();
+  const coul=[...new Set(L.map(a=>a.couleur))];
+  box.innerHTML=`<div class="m" style="margin-bottom:8px">${L.length} surlignage(s) et note(s). Clique sur l'un d'eux pour l'ouvrir dans le PDF.${coul.length>1?" Couleurs : "+coul.map(h=>`<span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${h};vertical-align:-1px;margin:0 3px 0 8px"></span>${esc(leg[h]||"")}`).join(""):""}</div>`+
+    L.map(a=>`<div class="lc-item" tabindex="0" data-pg="${(a.position&&a.position.pageIndex||0)+1}" style="border-color:${a.couleur}">
+      <div class="m"><span>p. ${esc(a.page_label||"?")}</span>${a.type==="underline"?"<span>soulignement</span>":a.type==="note"?"<span>📌 note</span>":""}${a.place===false?"<span>autre version du PDF</span>":""}</div>
+      ${a.texte?`<div class="t">${esc(a.texte)}</div>`:""}${a.commentaire?`<div class="co">💬 ${esc(a.commentaire)}</div>`:""}
+      ${(a.tags||[]).length?`<div class="m" style="margin-top:3px">${a.tags.map(t=>`<span class="lc-tag">${esc(t)}</span>`).join("")}</div>`:""}</div>`).join("");
+  box.querySelectorAll(".lc-item").forEach(it=>{ const go=()=>{ fermer(); window.ouvrirLiseuse&&window.ouvrirLiseuse(url,+it.dataset.pg,titre); };
+    it.onclick=go; it.onkeydown=e=>{ if(e.key==="Enter") go(); }; }); }
 let $box; function fermer(){ document.getElementById("nz-fond").classList.remove("ouvert"); }
 document.getElementById("nz-fond").addEventListener("click",e=>{ if(e.target.id==="nz-fond") fermer(); });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&document.getElementById("nz-fond").classList.contains("ouvert")&&!document.getElementById("lecteur").classList.contains("ouvert")) fermer(); });
