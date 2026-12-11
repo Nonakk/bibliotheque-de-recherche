@@ -90,6 +90,7 @@ B = None
 f_vues = DATA / "references_vues.json"
 if f_vues.exists():
     B = json.loads(f_vues.read_text(encoding="utf-8"))
+    B["maj"] = f_vues.stat().st_mtime  # date de la dernière mise à jour du réseau (affichée dans la bulle des citations)
     lib = {}
     for x in fiches:
         if x["doi"]:
@@ -132,7 +133,19 @@ PROFIL = {"titre": CONFIG.get("titre_bibliotheque", "Ma bibliothèque de recherc
 
 f_veille = DATA / "veille_registre.json"  # bibliothèque annexe de la veille (copie de secours si la page est ouverte sans serveur)
 V = json.loads(f_veille.read_text(encoding="utf-8")) if f_veille.exists() else {}
-donnees = json.dumps({"fiches": fiches, "articles": articles, "passages": passages, "B": B, "V": V, "T": tableaux(), "P": PROFIL}, ensure_ascii=False)
+# citations dans le monde des articles de la veille (OpenAlex, cache de 7 jours ; sans réseau, on garde le cache)
+try:
+    import citations_veille
+    try:
+        cache_vc, _ = citations_veille.mettre_a_jour()
+    except (Exception, SystemExit) as e:
+        print("Citations de la veille : pas de mise à jour (", e, ") — on garde le dernier relevé.")
+        cache_vc = citations_veille.lire_json(citations_veille.DEST, {})
+    VC = citations_veille.pour_la_page(cache_vc)
+except Exception as e:
+    print("Citations de la veille indisponibles :", e)
+    VC = {}
+donnees = json.dumps({"fiches": fiches, "articles": articles, "passages": passages, "B": B, "V": V, "VC": VC, "T": tableaux(), "P": PROFIL}, ensure_ascii=False)
 minisearch = (RACINE / "scripts" / "vendor" / "minisearch.min.js").read_text(encoding="utf-8")
 gabarit = (RACINE / "scripts" / "recherche_gabarit.html").read_text(encoding="utf-8")
 page = gabarit.replace("/*MINISEARCH*/", minisearch).replace("/*DONNEES*/", donnees.replace("</", "<\\/"))

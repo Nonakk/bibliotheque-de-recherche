@@ -155,7 +155,7 @@ function lancer(){ majFiltres(); document.body.classList.toggle("en-recherche",!
       <li><b>Clique sur un résultat</b> pour lire la fiche ou ouvrir le PDF, à la bonne page.</li>
       <li><b>Surligne un passage</b> dans un PDF ou une fiche, puis « 🌐 Traduire ».</li></ol>
       <div class="m">Les boutons du haut : 📖 tes lectures, 📡 la veille, 📋 les tableaux, 🧭 et 📊 le réseau des références. ⚙ Filtres affine la recherche.</div></div>
-      <div class="info">⭐ Tes fiches les mieux notées</div>` + D.fiches.filter(f=>okFiltres(f.theme,f.etoiles,f.design,true)).sort((a,b)=>b.etoiles-a.etoiles).slice(0,40).map(carteFiche([])).join(""); bind(); return; }
+      ` + accueilTous(); bind(); return; }
   if(mode!=="passage"){ const r=chercher(idxF,exp,q.value,id=>F[id].titre+" "+F[id].texte).map(x=>F[x.id]).filter(f=>okFiltres(f.theme,f.etoiles,f.design,true)); nf=r.length;
     if(r.length) out.push(`<div class="info">📄 ${r.length} fiche(s)</div>`+r.slice(0,25).map(carteFiche(mots.concat(exp))).join("")); }
   if(mode!=="fiche"){ const r=chercher(idxP,exp,q.value,id=>D.articles[P[id].a].titre+" "+P[id].texte).map(x=>P[x.id]); const par={}, ordre=[];
@@ -164,12 +164,94 @@ function lancer(){ majFiltres(); document.body.classList.toggle("en-recherche",!
     if(ids.length) out.push(`<div class="info">📕 Passages trouvés dans ${ids.length} PDF</div>`+ids.slice(0,30).map(i=>cartePassages(D.articles[i],par[i],mots.concat(exp))).join("")); }
   document.getElementById("info").textContent = (nf||np)?`Recherche : ${exp.join(", ")}`:"";
   document.getElementById("res").innerHTML = out.join("") || `<div class="vide">Aucun résultat. Essaie un synonyme, ou des mots-clés en anglais.</div>`; bind(); }
-const carteFiche = mots => f => `<div class="res"><h3>${surligne(f.titre,mots)}</h3>
-  <div class="meta"><span class="tag">${f.theme||"—"}</span><span class="tag">${"★".repeat(f.etoiles)}${"☆".repeat(5-f.etoiles)}</span><span class="tag">${(f.design||"").split(/[.(,;]/)[0]}</span></div>
+// Accueil : tous les articles de la bibliothèque (fiches d'abord, des mieux notées aux moins notées, puis les PDF sans fiche)
+// 20 articles par page, avec un choix de tri (gardé dans le navigateur)
+const PAR_PAGE=20;
+const TRIS={note:"Les mieux notés d'abord",cites:"Les plus cités dans le monde d'abord",recent:"Les plus récents d'abord",ancien:"Les plus anciens d'abord",auteur:"Auteur (A → Z)",titre:"Titre (A → Z)",theme:"Thème (A → Z)",fiche:"Avec fiche d'abord",sansfiche:"Sans fiche d'abord"};
+let triAcc="note", pageAcc=1, sigAcc=null; try{ const t=localStorage.getItem("accueil_tri"); if(TRIS[t]) triAcc=t; }catch(e){}
+function accueilTous(){
+  const el=[...D.fiches.filter(f=>okFiltres(f.theme,f.etoiles,f.design,true)).map(f=>({k:"f",x:f,et:f.etoiles,an:+f.annee||0,au:f.titre,ti:f.titre.replace(/^.*?\)\s*[—-]\s*/,""),th:f.theme||""})),
+    ...D.articles.filter(a=>!a.fiche&&okFiltres(a.theme,undefined,undefined,a.fondateur)).map(a=>({k:"a",x:a,et:0,an:+a.annee||0,au:a.auteur||a.titre,ti:a.titre,th:a.theme||""}))];
+  if(!el.length) return `<div class="vide">Aucun article avec ces filtres. Clique « ⚙ Filtres » puis « Tout effacer ».</div>`;
+  const c=(a,b)=>a.localeCompare(b,"fr",{sensitivity:"base"}), parNote=(a,b)=>b.et-a.et||b.an-a.an||c(a.ti,b.ti);
+  el.forEach(e=>e.ci=citesDe(e.x.doi)??-1);
+  const f={note:parNote,cites:(a,b)=>b.ci-a.ci||parNote(a,b),recent:(a,b)=>b.an-a.an||parNote(a,b),ancien:(a,b)=>(a.an||9999)-(b.an||9999)||parNote(a,b),
+    auteur:(a,b)=>c(a.au,b.au),titre:(a,b)=>c(a.ti,b.ti),theme:(a,b)=>c(a.th||"~",b.th||"~")||parNote(a,b),
+    fiche:(a,b)=>(a.k==="f"?0:1)-(b.k==="f"?0:1)||parNote(a,b),sansfiche:(a,b)=>(a.k==="a"?0:1)-(b.k==="a"?0:1)||parNote(a,b)}[triAcc];
+  el.sort(f);
+  const sig=[...themesOn].join("|")+document.getElementById("et").value+document.getElementById("de").value+document.getElementById("fo").checked;
+  if(sig!==sigAcc){ sigAcc=sig; pageAcc=1; }
+  const nbP=Math.ceil(el.length/PAR_PAGE); pageAcc=Math.min(Math.max(1,pageAcc),nbP);
+  const d=(pageAcc-1)*PAR_PAGE, vus=el.slice(d,d+PAR_PAGE), nf=el.filter(e=>e.k==="f").length;
+  const pages=nbP>1?`<nav class="pagination" aria-label="Pages">`+(pageAcc>1?`<button data-pg="${pageAcc-1}">← Précédente</button>`:"")
+    +Array.from({length:nbP},(_,i)=>`<button data-pg="${i+1}" class="${i+1===pageAcc?"on":""}" ${i+1===pageAcc?'aria-current="page"':""}>${i+1}</button>`).join("")
+    +(pageAcc<nbP?`<button data-pg="${pageAcc+1}">Suivante →</button>`:"")+`</nav>`:"";
+  return `<div class="tri-acc" id="haut-liste"><span class="info" style="margin:0">📚 Tous tes articles : ${el.length} (${nf} avec fiche, ${el.length-nf} sans fiche) · articles ${d+1} à ${d+vus.length}</span>
+    <label>Trier par <select id="tri-acc">${Object.entries(TRIS).map(([k,v])=>`<option value="${k}" ${k===triAcc?"selected":""}>${v}</option>`).join("")}</select></label></div>`
+    + pages + vus.map(e=>e.k==="f"?carteFiche([])(e.x):carteArticle(e.x)).join("") + pages; }
+document.getElementById("res").addEventListener("click",e=>{ const b=e.target.closest("[data-pg]"); if(!b) return;
+  pageAcc=+b.dataset.pg; lancer(); const h=document.getElementById("haut-liste"); if(h) h.scrollIntoView({block:"start"}); });
+document.getElementById("res").addEventListener("change",e=>{ if(e.target.id!=="tri-acc") return;
+  triAcc=e.target.value; pageAcc=1; try{ localStorage.setItem("accueil_tri",triAcc); }catch(x){} lancer(); });
+const carteArticle = a => `<div class="res"><h3>${a.auteur?a.auteur+" ":""}${a.annee?a.annee+" — ":""}${surligne(a.titre,[])}</h3>
+  <div class="meta"><span class="tag">${a.theme||"—"}</span>${a.fondateur?'<span class="tag f">Fondateur</span>':""}<span class="tag">Sans fiche</span>${tagCites(a.doi)}</div>
+  ${boutons({pdf:a.pdf,zotero:a.zotero,doi:a.doi})}</div>`;
+// Citations dans le monde (Crossref / OpenAlex, relevées par construire_references.py)
+function citesDe(doi){ if(!doi) return null; const d=doi.toLowerCase(), a=D.B&&((D.B.articles||{})[d]||(D.B.refs||{})[d]);
+  if(a&&typeof a.cites==="number") return a.cites; const v=(D.VC||{})[d]; return v&&typeof v.cites==="number"?v.cites:null; }
+const tagCites = doi => { const n=citesDe(doi); return n===null?"":`<span class="tag tag-cit" tabindex="0" data-cit-doi="${doi.toLowerCase()}" aria-describedby="bulle-cit">🌍 cité ${n.toLocaleString("fr-FR")} fois</span>`; };
+// Bulle d'infos au survol du nombre de citations : rythme, rang dans la bibliothèque, liens avec tes articles
+let IDX_CIT=null;
+function idxCit(){ if(IDX_CIT) return IDX_CIT; const A=(D.B&&D.B.articles)||{}, R=(D.B&&D.B.refs)||{};
+  const nt=t=>(t||"").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,60), parTitre={};
+  for(const d in A){ const k=nt(A[d].titre); if(k.length>15) parTitre[k]=d; }
+  const libDe=k=>{ const r=R[k]; if(!r) return A[k]?k:null; if(r.doi&&A[r.doi]) return r.doi; const t=nt(r.titre); return t.length>15?parTitre[t]||null:null; };
+  const citePar={}, cite={};
+  for(const d in A) for(const l of (A[d].liste||[])) if(l.k){ const t=libDe(l.k); if(t&&t!==d){ (citePar[t]=citePar[t]||new Set()).add(d); (cite[d]=cite[d]||new Set()).add(t); } }
+  const rang=Object.keys(A).filter(d=>typeof A[d].cites==="number").sort((a,b)=>A[b].cites-A[a].cites);
+  return IDX_CIT={A,citePar,cite,rang}; }
+function bulleCit(doi){ const {A,citePar,cite,rang}=idxCit(), a=A[doi], n=citesDe(doi); if(n===null) return "";
+  const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const nom=d=>{ const x=A[d]; return x?esc(((x.auteurs||"").split(",")[0].replace(" et al.","")+" "+(x.annee||"")).trim()):""; };
+  const v=(D.VC||{})[doi];
+  if(!a&&v){ // article de la veille, pas encore dans la bibliothèque
+    const an=+v.annee, age=an?Math.max(1,new Date().getFullYear()-an+1):0, lui=v.cite_bib||[];
+    const r=rang.filter(d=>A[d].cites>n).length+1;
+    let h=`<b class="titre">🌍 Cité ${n.toLocaleString("fr-FR")} fois dans le monde</b>`;
+    if(age) h+=`<div>≈ ${Math.round(n/age).toLocaleString("fr-FR")} citations par an depuis sa parution (${an})</div>`;
+    h+=`<div>Pas encore dans ta bibliothèque : il y serait ${r===1?"le plus cité":"le "+r+"<sup>e</sup> plus cité"} (sur ${rang.length+1})</div>`;
+    h+=`<div class="sep">${lui.length?`Il cite <b>${lui.length}</b> de tes articles : ${lui.slice(0,6).map(nom).join(", ")}${lui.length>6?` et ${lui.length-6} autre(s)`:""}`:"Il ne cite aucun de tes articles (d'après OpenAlex)."}</div>`;
+    h+=`<div class="pied">Source : OpenAlex${v.releve?" (relevé du "+new Date(v.releve).toLocaleDateString("fr-FR")+")":""}.</div>`;
+    return h; }
+  const an=a&&+a.annee, age=an?Math.max(1,new Date().getFullYear()-an+1):0, r=rang.indexOf(doi)+1;
+  const par=[...(citePar[doi]||[])].sort((x,y)=>(+A[y].annee||0)-(+A[x].annee||0)), lui=[...(cite[doi]||[])];
+  const liste=l=>l.slice(0,6).map(nom).join(", ")+(l.length>6?` et ${l.length-6} autre(s)`:"");
+  let h=`<b class="titre">🌍 Cité ${n.toLocaleString("fr-FR")} fois dans le monde</b>`;
+  if(age) h+=`<div>≈ ${Math.round(n/age).toLocaleString("fr-FR")} citations par an depuis sa parution (${an})</div>`;
+  if(r) h+=`<div>${r===1?"Le plus cité":r+"<sup>e</sup> plus cité"} de ta bibliothèque (sur ${rang.length})</div>`;
+  h+=`<div class="sep">${par.length?`Cité par <b>${par.length}</b> de tes articles : ${liste(par)}`:"Aucun de tes articles ne le cite."}</div>`;
+  if(lui.length) h+=`<div>Il cite <b>${lui.length}</b> de tes articles : ${liste(lui)}</div>`;
+  if(a&&a.liste) h+=`<div>Sa bibliographie : ${a.liste.length} référence(s) — bouton « 📚 Références » pour la voir</div>`;
+  h+=`<div class="pied">Source : OpenAlex / Crossref${D.B.maj?" (mise à jour du "+new Date(D.B.maj*1000).toLocaleDateString("fr-FR")+")":""}.</div>`;
+  return h; }
+(()=>{ const b=document.createElement("div"); b.id="bulle-cit"; b.setAttribute("role","tooltip"); b.hidden=true; document.body.appendChild(b);
+  let cible=null;
+  const montrer=t=>{ const h=bulleCit(t.dataset.citDoi); if(!h) return; cible=t; b.innerHTML=h; b.hidden=false;
+    const r=t.getBoundingClientRect(), w=b.offsetWidth, hh=b.offsetHeight;
+    let x=Math.min(Math.max(8,r.left), innerWidth-w-8), y=r.bottom+6; if(y+hh>innerHeight-8) y=Math.max(8,r.top-hh-6);
+    b.style.left=x+"px"; b.style.top=y+"px"; };
+  const cacher=()=>{ cible=null; b.hidden=true; };
+  document.addEventListener("mouseover",e=>{ const t=e.target.closest&&e.target.closest(".tag-cit"); if(t&&t!==cible) montrer(t); else if(!t&&cible) cacher(); });
+  document.addEventListener("focusin",e=>{ const t=e.target.closest&&e.target.closest(".tag-cit"); t?montrer(t):cacher(); });
+  document.addEventListener("click",e=>{ const t=e.target.closest&&e.target.closest(".tag-cit"); if(t){ cible===t&&!b.hidden?cacher():montrer(t); } });
+  document.addEventListener("keydown",e=>{ if(e.key==="Escape") cacher(); });
+  addEventListener("scroll",cacher,true); })();
+const carteFiche = mots => f =>`<div class="res"><h3>${surligne(f.titre,mots)}</h3>
+  <div class="meta"><span class="tag">${f.theme||"—"}</span><span class="tag">${"★".repeat(f.etoiles)}${"☆".repeat(5-f.etoiles)}</span><span class="tag">${(f.design||"").split(/[.(,;]/)[0]}</span>${tagCites(f.doi)}</div>
   <div class="extrait">${surligne(extrait(f.resume+" "+f.population, mots, 420), mots)}</div>${boutons({fiche:f.id,pdf:f.pdf,zotero:f.zotero,doi:f.doi})}</div>`;
 function cartePassages(a, ps, mots){ const [p0,...autres]=ps; const id="pl"+p0.a;
   return `<div class="res"><h3>${a.auteur} ${a.annee} — ${a.titre}</h3>
-  <div class="meta"><span class="tag">${a.theme||"—"}</span>${a.fondateur?'<span class="tag f">Fondateur</span>':""}${a.fiche?'<span class="tag">Fiche disponible</span>':""}</div>
+  <div class="meta"><span class="tag">${a.theme||"—"}</span>${a.fondateur?'<span class="tag f">Fondateur</span>':""}${a.fiche?'<span class="tag">Fiche disponible</span>':""}${tagCites(a.doi)}</div>
   <div class="extrait"><span class="p">p. ${p0.page}</span>${surligne(extrait(p0.texte,mots),mots)}</div>
   ${autres.length?`<span class="plus" data-plus="${id}">+ ${autres.length} autre(s) passage(s)</span><div id="${id}" hidden>${autres.slice(0,12).map(p=>`<div class="extrait" style="margin-top:8px"><span class="p">p. ${p.page}</span>${surligne(extrait(p.texte,mots),mots)} <a href="${a.pdf}#page=${p.page}" target="_blank">ouvrir</a></div>`).join("")}</div>`:""}
   ${boutons({fiche:a.fiche,pdf:a.pdf,page:p0.page,zotero:a.zotero,doi:a.doi})}</div>`; }
@@ -941,7 +1023,7 @@ function carte(e){
     (e.lien?`<a href="${esc(e.lien)}" target="_blank"><button>🔗 Ouvrir l'article</button></a>`:"")+
     (e.pdf_libre?`<a href="${esc(e.pdf_libre)}" target="_blank"><button>📕 PDF en accès libre</button></a>`:"");
   return `<div class="vt-carte" data-vcle="${esc(e.cle)}"><div class="t">${e.lien?`<a href="${esc(e.lien)}" target="_blank">${esc(e.titre)}</a>`:esc(e.titre)}</div>
-    <div class="m">${esc(e.auteurs)} (${esc(e.annee)}) · <i>${esc(e.revue)}</i> · pertinence estimée ${"★".repeat(e.pertinence_estimee||0)}${"☆".repeat(5-(e.pertinence_estimee||0))}</div>
+    <div class="m">${esc(e.auteurs)} (${esc(e.annee)}) · <i>${esc(e.revue)}</i> · pertinence estimée ${"★".repeat(e.pertinence_estimee||0)}${"☆".repeat(5-(e.pertinence_estimee||0))} ${e.doi?tagCites(e.doi):""}</div>
     <div>${badges}</div>${e.pourquoi?`<div class="p"><b>Pourquoi :</b> ${esc(e.pourquoi)}</div>`:""}${pdf}
     ${e.resume?`<details><summary>Résumé</summary>${esc(e.resume)}</details>`:""}<div class="act">${boutons}</div></div>`;
 }
@@ -950,7 +1032,7 @@ function rendre(){
   document.getElementById("vt-tete").innerHTML=`<div style="display:flex;align-items:center;gap:10px"><button id="vt-ferme">← Retour</button><h2 style="flex:1;margin:0">📡 Veille — ta bibliothèque annexe</h2></div>
    <div class="m" style="color:var(--doux);font-size:13px">Les articles retenus par la veille restent ici tant que tu ne les as pas ajoutés à ta bibliothèque ou écartés. Clic droit sur un article pour décider.</div>
    <div class="barre">${["en_veille","a_integrer","integre","reserve","ecarte","tous"].map(k=>`<button data-vf="${k}" class="${filtre===k?"on":""}">${NOMS[k]} (${k==="tous"?tous.length:n(k)})</button>`).join("")}
-   <select id="vt-tri"><option value="pertinence">Trier : pertinence</option><option value="date">Trier : plus récents</option><option value="annee">Trier : année de l'article</option></select>
+   <select id="vt-tri"><option value="pertinence">Trier : pertinence</option><option value="date">Trier : plus récents</option><option value="annee">Trier : année de l'article</option><option value="cites">Trier : les plus cités dans le monde</option></select>
    <input id="vt-q" placeholder="Chercher (titre, auteur, mot)…" value="${esc(cherche)}"></div>
    <details id="vt-regles"><summary>Comment ça marche</summary>« Ajouter à ma bibliothèque » : je cherche tout de suite le PDF en accès libre (sinon il passe en tête de ta liste « à télécharger avec l'accès université »). Ensuite, quand tu dis à Claude « intègre la veille » (ou à la veille du mois suivant), il fait comme pour tous tes articles : PDF vérifié, fiche de lecture vérifiée, pertinence pour ton projet, classement${(D.P||{}).zotero?", Zotero. Il quitte alors la collection « Veille » de Zotero pour celle de ton projet":""}. « Écarter » le retire de la veille (il ne sera plus jamais reproposé).</details>`;
   document.getElementById("vt-tri").value=tri;
@@ -958,7 +1040,8 @@ function rendre(){
 function rendreListe(){ const tous=Object.values(R);
   const q=cherche.toLowerCase();
   let vis=tous.filter(e=>(filtre==="tous"||e.statut===filtre)&&(!q||(e.titre+" "+e.auteurs+" "+e.pourquoi+" "+e.revue).toLowerCase().includes(q)));
-  vis.sort(tri==="date"?(a,b)=>String(b.ajoute_le).localeCompare(a.ajoute_le):tri==="annee"?(a,b)=>String(b.annee).localeCompare(a.annee):(a,b)=>(b.pertinence_estimee||0)-(a.pertinence_estimee||0)||String(b.ajoute_le).localeCompare(a.ajoute_le));
+  const ci=e=>citesDe(e.doi)??-1;
+  vis.sort(tri==="cites"?(a,b)=>ci(b)-ci(a)||(b.pertinence_estimee||0)-(a.pertinence_estimee||0):tri==="date"?(a,b)=>String(b.ajoute_le).localeCompare(a.ajoute_le):tri==="annee"?(a,b)=>String(b.annee).localeCompare(a.annee):(a,b)=>(b.pertinence_estimee||0)-(a.pertinence_estimee||0)||String(b.ajoute_le).localeCompare(a.ajoute_le));
   document.getElementById("vt-liste").innerHTML=vis.map(carte).join("")||`<p class="vide">${{en_veille:"Aucun article en attente : la prochaine veille (le 1er du mois) en ajoutera.",a_integrer:"Aucun article en cours d'intégration.",integre:"Aucun article de la veille n'a encore rejoint ta bibliothèque.",ecarte:"Aucun article écarté.",reserve:"Rien de mis de côté : la veille garde au plus 20 articles, les autres arrivent ici."}[filtre]||"Rien ici."}</p>`;
 }
 async function ouvrir(){ document.getElementById("vt-fond").classList.add("ouvert"); rendre(); await charger(); rendre(); }
@@ -1109,18 +1192,31 @@ ajouterNav();
 })();
 </script>
 <!-- ===================== Système de design commun (audit design + ergonomie, 2026-11-27) ===================== -->
+<style>
+.tri-acc{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:4px 0 10px;scroll-margin-top:12px}
+.tri-acc label{font-size:13.5px;color:var(--doux);display:flex;align-items:center;gap:6px}
+.tri-acc select{font:inherit;color:var(--texte,inherit);background:var(--carte);border:1px solid var(--ligne);border-radius:8px;padding:5px 8px}
+.pagination{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:12px 0}
+.pagination button{min-width:38px;justify-content:center}
+.tag-cit{cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
+#bulle-cit{position:fixed;z-index:9999;max-width:360px;background:var(--carte);color:var(--texte,inherit);border:1px solid var(--ligne);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;box-shadow:0 6px 24px rgba(0,0,0,.18);pointer-events:none}
+#bulle-cit .titre{display:block;margin-bottom:2px}
+#bulle-cit .sep{margin-top:6px;padding-top:6px;border-top:1px solid var(--ligne)}
+#bulle-cit .pied{margin-top:6px;color:var(--doux);font-size:11.5px}
+.pagination button.on{font-weight:650}
+</style>
 <style id="systeme">
 :root{--r-s:6px;--r-m:10px;--r-l:14px;--ombre-1:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);--ombre-2:0 8px 24px rgba(16,24,40,.16);--sur-accent:#fff;--survol:#eef2f7;--anneau:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent);
 --b-ok-f:#dff3e2;--b-ok-t:#1e6b2b;--b-at-f:#fde9c9;--b-at-t:#7a4a00;--b-err-f:#f6dede;--b-err-t:#7a1f1f;--b-neu-f:#eceef2;--b-neu-t:#4a5262}
 @media (prefers-color-scheme:dark){:root{--sur-accent:#0d1a27;--survol:#262b34;--ombre-1:0 1px 2px rgba(0,0,0,.4);--ombre-2:0 10px 30px rgba(0,0,0,.5);
 --b-ok-f:#1f3a25;--b-ok-t:#9fd8a8;--b-at-f:#45330f;--b-at-t:#f4c77a;--b-err-f:#47201f;--b-err-t:#f2a9a4;--b-neu-f:#2a2f38;--b-neu-t:#b8c0cc}}
 /* un seul style de bouton */
-.actions a,.actions button,#tr-bulle .pied button,#tr-reglages button,#vue-barre button,.ref .act button,.ref .act a,#sel-barre button,#lc-barre button,#lc-barre a,#ml-boite button,.ml-btn,#vt-tete button,#vt-liste button{
+.actions a,.actions button,.pagination button,#tr-bulle .pied button,#tr-reglages button,#vue-barre button,.ref .act button,.ref .act a,#sel-barre button,#lc-barre button,#lc-barre a,#ml-boite button,.ml-btn,#vt-tete button,#vt-liste button{
  display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:5px 12px;font:500 13px/1.2 inherit;border:1px solid var(--ligne);border-radius:var(--r-s);background:var(--carte);color:var(--accent);text-decoration:none;cursor:pointer;transition:background .15s,border-color .15s}
-:is(.actions,.ref .act,#vue-barre,#sel-barre,#lc-barre,#ml-boite,#vt-tete,#vt-liste,#tr-reglages,#tr-bulle) :is(button,a):hover{background:var(--survol);border-color:color-mix(in srgb,var(--accent) 40%,var(--ligne))}
+:is(.actions,.pagination,.ref .act,#vue-barre,#sel-barre,#lc-barre,#ml-boite,#vt-tete,#vt-liste,#tr-reglages,#tr-bulle) :is(button,a):hover{background:var(--survol);border-color:color-mix(in srgb,var(--accent) 40%,var(--ligne))}
 button:disabled{opacity:.6;cursor:wait}
 /* un seul état « actif », lisible en clair et en sombre */
-.chip.on,.onglets button.on,#nav-vues button.on,#vue-barre button.on,#ml-boite button.on,#vt-tete button.on,.ref .act button.sel{background:var(--accent);border-color:var(--accent);color:var(--sur-accent)}
+.chip.on,.onglets button.on,.pagination button.on,#nav-vues button.on,#vue-barre button.on,#ml-boite button.on,#vt-tete button.on,.ref .act button.sel{background:var(--accent);border-color:var(--accent);color:var(--sur-accent)}
 /* focus visible au clavier */
 :is(button,a,select,input,textarea,summary,[tabindex]):focus-visible{outline:none;box-shadow:var(--anneau);border-color:var(--accent)}
 /* Veille : plus de défilement horizontal */
