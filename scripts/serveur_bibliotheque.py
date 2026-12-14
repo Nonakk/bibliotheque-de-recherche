@@ -221,7 +221,8 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
                 return self._json(200, json.dumps({"doi": doi, "debut": debut, "notices": res}, ensure_ascii=False))
             if a == "ajouter":
                 no = d["notice"]
-                assert isinstance(no, dict) and AJOUT.DOI_RE.fullmatch(str(no.get("doi", "")))
+                assert isinstance(no, dict) and (AJOUT.DOI_RE.fullmatch(str(no.get("doi", "")))
+                                                  or (not no.get("doi") and str(no.get("titre", "")).strip() and d.get("pdf")))
                 return self._json(200, json.dumps(AJOUT.ajouter(no, d.get("pdf")), ensure_ascii=False))
             raise ValueError(a)
         except (KeyError, ValueError, AssertionError, json.JSONDecodeError, TypeError):

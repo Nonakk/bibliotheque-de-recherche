@@ -146,7 +146,8 @@ def _sans_accent(s):
 
 
 def _nom(n):
-    aut = (n.get("auteurs") or ["Auteur"])[0].split()[-1]
+    aut = (n.get("auteurs") or ["Auteur"])[0]
+    aut = aut if str(n.get("doi", "")).startswith("sansdoi:") else aut.split()[-1]  # organisme gardé en entier
     titre = re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", n.get("titre") or "article")
     return re.sub(r"\s+", " ", f"{aut} {n.get('annee') or ''} - {titre}")[:110].rstrip(" .") + ".pdf"
 
@@ -166,8 +167,13 @@ def bon_article(data, titre):
     return sum(1 for w in mots if w in t) / len(mots) >= 0.6, pages
 
 
+def cle_sans_doi(titre):
+    """Clé d'un document sans DOI (rapport, littérature grise) : sansdoi:<titre simplifié>."""
+    return "sansdoi:" + re.sub(r"[^a-z0-9]+", "-", _sans_accent(titre)).strip("-")[:60]
+
+
 def ajouter(notice, pdf_b64=None):
-    doi = nettoyer_doi(notice["doi"])
+    doi = nettoyer_doi(notice["doi"]) if notice.get("doi") else cle_sans_doi(notice["titre"])
     e = maj(doi, **{k: notice.get(k) for k in ("titre", "auteurs", "annee", "revue", "volume", "numero", "pages",
                                                  "cites", "pdf_libre", "resume", "type", "editeur")},
             doi=doi, statut="recherche_pdf", message="Je cherche le PDF…",
@@ -193,6 +199,7 @@ def _traiter(doi, data=None):
             return maj(doi, statut="pdf_manquant", message="Pas de version libre : télécharge le PDF avec ton accès "
                        "université, puis dépose-le ici (bouton « Déposer le PDF »).")
         ok, pages = bon_article(data, e.get("titre", ""))
+        ok = ok or doi.startswith("sansdoi:")  # PDF déposé par le chercheur lui-même, titre saisi à la main
         if not ok:
             return maj(doi, statut="pdf_douteux", message="Le PDF trouvé ne semble pas être le bon article "
                        "(titre absent des premières pages) : dépose le bon PDF.")

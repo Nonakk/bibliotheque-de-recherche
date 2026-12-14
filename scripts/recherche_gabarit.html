@@ -1708,11 +1708,17 @@ async function majFile(){ if(!SERVEUR||!$("aj-file")) return; let reg={}; try{ r
 async function chercher(){ const q=$("aj-q").value.trim(); if(!q) return toast("Colle un DOI, un lien ou un titre"); $("aj-res").innerHTML='<p class="tbs-vide">Recherche de la notice…</p>';
   try{ notices=await api({action:"chercher",q}); $("aj-res").innerHTML=notices.length?notices.map(carte).join(""):'<p class="tbs-vide">Aucun article trouvé. Vérifie le DOI ou essaie avec le titre exact.</p>'; }
   catch(e){ $("aj-res").innerHTML='<p class="tbs-vide">Recherche impossible (pas de connexion ?). Réessaie dans un instant.</p>'; } }
+function formSansDoi(debut){ const l=String(debut||"").split("\n").map(s=>s.trim()).filter(s=>s.length>8); const an=(String(debut).match(/\b(19|20)\d\d\b/)||[""])[0];
+  return `<div class="aj-notice"><div class="t">Pas de DOI dans ce PDF (rapport, littérature grise ?)</div>
+  <div class="m">Si c'est un article, colle son DOI ou son titre ci-dessus et clique « Chercher ». Sinon, complète ces 3 champs et ajoute-le tel quel :</div>
+  <div style="display:grid;gap:6px;margin-top:8px"><input id="sd-titre" class="pr-txt" placeholder="Titre du document" value="${esc(l[0]||"")}">
+  <input id="sd-org" class="pr-txt" placeholder="Auteur(s) ou organisme (ex. Fondation de France)"><input id="sd-an" class="pr-txt" placeholder="Année" value="${esc(an)}" style="max-width:120px"></div>
+  <div class="b"><button class="on" id="sd-go">➕ Ajouter ce document sans DOI</button></div></div>`; }
 function lireFichier(f,cible){ if(!f||!/pdf$/i.test(f.type||f.name)) return toast("Choisis un fichier PDF"); const r=new FileReader();
   r.onload=async()=>{ pdfDepose=String(r.result).split(",")[1]; nomPdf=f.name;
     if(cible){ const e=(await (await fetch("/api/ajout",{cache:"no-store"})).json())[cible]||{doi:cible}; await api({action:"ajouter",notice:Object.assign({},e,{doi:cible}),pdf:pdfDepose}); pdfDepose=null; toast("✓ PDF reçu : je reprends l'ajout"); return rendre(); }
     rendre('<p class="tbs-vide">Je lis le DOI du PDF…</p>');
-    try{ const res=await api({action:"pdf",pdf:pdfDepose}); notices=res.notices||[]; $("aj-res").innerHTML=notices.length?notices.map(carte).join(""):`<p class="tbs-vide">Je n'ai pas trouvé de DOI dans ce PDF. Colle son DOI ou son titre ci-dessus et clique « Chercher » : ton PDF sera utilisé.</p>`; }
+    try{ const res=await api({action:"pdf",pdf:pdfDepose}); notices=res.notices||[]; $("aj-res").innerHTML=notices.length?notices.map(carte).join(""):formSansDoi(res.debut); }
     catch(e){ $("aj-res").innerHTML='<p class="tbs-vide">Lecture du PDF impossible.</p>'; } };
   r.readAsDataURL(f); }
 document.addEventListener("click",async e=>{ if(!$("aj-fond")||!$("aj-fond").classList.contains("ouvert")) return;
@@ -1724,6 +1730,9 @@ document.addEventListener("click",async e=>{ if(!$("aj-fond")||!$("aj-fond").cla
   const a=t.closest("[data-ajo]"); if(a){ if(attente) return; attente=true; a.disabled=true; a.textContent="Ajout…";
     try{ await api({action:"ajouter",notice:notices[+a.dataset.ajo],pdf:pdfDepose}); toast("✓ Article ajouté : je cherche le PDF puis Claude fera la fiche"); pdfDepose=null; nomPdf=""; notices=[]; $("aj-q").value=""; rendre(); }
     catch(x){ toast("⚠ Ajout impossible : réessaie"); a.disabled=false; a.textContent="➕ Ajouter cet article"; } attente=false; return; }
+  if(t.id==="sd-go"){ const ti=$("sd-titre").value.trim(), org=$("sd-org").value.trim(); if(!ti||!org) return toast("Indique au moins le titre et l'auteur ou l'organisme");
+    try{ await api({action:"ajouter",notice:{doi:"",titre:ti,auteurs:[org],editeur:org,annee:+$("sd-an").value||null,type:"rapport"},pdf:pdfDepose}); toast("✓ Document ajouté : Claude fera sa fiche"); pdfDepose=null; nomPdf=""; notices=[]; rendre(); }
+    catch(x){ toast("⚠ Ajout impossible : réessaie"); } return; }
   const p=t.closest("[data-ajpdf]"); if(p){ const i=$("aj-fichier"); i.dataset.cible=p.dataset.ajpdf; return i.click(); }
   const c=t.closest("[data-ajcopie]"); if(c){ const d=c.dataset.ajcopie; try{ await navigator.clipboard.writeText(`Fais la fiche de l'article ajouté depuis ma bibliothèque (DOI ${d}), en suivant toutes les règles du projet (fichier data/a_ajouter.json).`); toast("✓ Demande copiée : colle-la dans une conversation avec Claude"); }catch(x){ toast("Dis à Claude : « fais les fiches en attente »"); } }
 });
