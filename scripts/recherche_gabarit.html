@@ -2401,8 +2401,11 @@ function filtrer(){ const q=(document.getElementById("pr-q").value||"").toLowerC
   document.querySelectorAll("#pr-liste .pr-sec").forEach(sec=>{ let vis=0; sec.querySelectorAll(".pr-l").forEach(l=>{ const ok=!q||l.dataset.cherche.normalize("NFD").replace(/[̀-ͯ]/g,"").includes(q); l.classList.toggle("pr-cache",!ok); vis+=ok; });
     sec.classList.toggle("pr-cache",!vis); n+=vis; });
   document.getElementById("pr-rien").classList.toggle("pr-cache",!!n); }
-function somActif(){ const d=document.getElementById("pr-defile"); let act=SECTIONS[0].id;
-  SECTIONS.forEach(s=>{ const el=document.getElementById("pr-"+s.id); if(el&&el.offsetTop-40<=d.scrollTop) act=s.id; });
+let somClic=null; document.addEventListener("click",e=>{ const a=e.target.closest&&e.target.closest("#pr-som a"); if(a){ somClic={id:a.dataset.som,t:Date.now()}; setTimeout(somActif,50); } });
+function somActif(){ const d=document.getElementById("pr-defile"); let act=SECTIONS[0].id; const h=d.getBoundingClientRect().top;
+  SECTIONS.forEach(s=>{ const el=document.getElementById("pr-"+s.id); if(el&&el.getBoundingClientRect().top-h<=80) act=s.id; });
+  if(d.scrollTop+d.clientHeight>=d.scrollHeight-4) act=SECTIONS[SECTIONS.length-1].id;  // tout en bas : la dernière rubrique
+  if(somClic&&Date.now()-somClic.t<1500) act=somClic.id;  // rubrique cliquée (même si elle ne peut pas monter tout en haut)
   document.querySelectorAll("#pr-som a").forEach(a=>a.classList.toggle("on",a.dataset.som===act)); }
 let tempoEtat; function enregistrer(redessiner){ RG.ecrire(R); const e=document.getElementById("pr-etat"); e.textContent="✓ Enregistré"; clearTimeout(tempoEtat); tempoEtat=setTimeout(()=>e.textContent="Chaque changement s'applique et s'enregistre tout de suite.",1600);
   if(redessiner) rendre(); if(typeof window.lancer==="function"&&["parPage"].includes(redessiner)) try{ lancer(); }catch(x){} }
