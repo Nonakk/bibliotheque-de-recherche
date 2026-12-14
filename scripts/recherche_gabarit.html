@@ -1628,6 +1628,92 @@ ajouterNav();
 if(SERVEUR) charger().then(()=>{ const b=document.getElementById("vt-nav"); if(b){ const nb=Object.values(R).filter(e=>e.statut==="en_veille").length; b.textContent=nb?`📡 Veille (${nb})`:"📡 Veille"; } });
 })();
 </script>
+
+<!-- ===================== « ➕ Ajouter un article » : notice complète, PDF, fiche par Claude ===================== -->
+<style>
+#aj-fond{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto}
+#aj-fond.ouvert{display:flex}
+#aj-boite{background:var(--carte);color:var(--texte);border-radius:var(--r-l,14px);box-shadow:var(--ombre-2);width:min(820px,100%);padding:18px 20px}
+#aj-boite h2{margin:0 0 4px;font-size:19px}
+#aj-boite .aide{color:var(--doux);font-size:13.5px;margin:0 0 12px;line-height:1.5}
+.aj-ligne{display:flex;gap:8px;flex-wrap:wrap}
+#aj-q{flex:1;min-width:240px;min-height:38px;border:1px solid var(--ligne);border-radius:var(--r-s);background:var(--bg);color:var(--texte);padding:6px 10px;font:inherit}
+#aj-depot{margin-top:10px;border:2px dashed var(--ligne);border-radius:var(--r-m);padding:14px;text-align:center;color:var(--doux);font-size:13.5px;cursor:pointer}
+#aj-depot.survol{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.aj-notice{border:1px solid var(--ligne);border-radius:var(--r-m);padding:12px 14px;margin-top:10px;background:var(--bg)}
+.aj-notice .t{font-weight:650;font-size:15px;line-height:1.35}
+.aj-notice .m{color:var(--doux);font-size:13px;margin-top:3px}
+.aj-notice .r{font-size:13px;margin-top:6px;max-height:4.6em;overflow:hidden;color:var(--texte)}
+.aj-notice .b{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.aj-etat{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--ligne);font-size:13.5px}
+.aj-etat:first-child{border-top:0}
+.aj-etat .p{font-size:18px;line-height:1}
+.aj-etat .m{color:var(--doux);font-size:12.5px}
+</style>
+<div id="aj-fond" role="dialog" aria-modal="true" aria-label="Ajouter un article"><div id="aj-boite"></div></div>
+<script>
+(()=>{
+const SERVEUR=location.protocol.startsWith("http"), esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let notices=[], pdfDepose=null, nomPdf="", minuteur=null, attente=false;
+const $=id=>document.getElementById(id);
+const ICONES={recherche_pdf:"⏳",pdf_manquant:"📥",pdf_douteux:"⚠️",pret_pour_fiche:"📝",fiche_en_cours:"✍️",fait:"✅",erreur:"❌"};
+const LIB={recherche_pdf:"Recherche du PDF",pdf_manquant:"PDF à déposer",pdf_douteux:"PDF à vérifier",pret_pour_fiche:"Fiche en attente",fiche_en_cours:"Fiche en cours",fait:"Ajouté",erreur:"Erreur"};
+async function api(corps){ const r=await fetch("/api/ajout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corps)}); if(!r.ok) throw new Error(r.status); return r.json(); }
+function carte(n,i){ const aut=(n.auteurs||[]); const ref=[n.revue?`<i>${esc(n.revue)}</i>`:"",n.volume?esc(n.volume)+(n.numero?"("+esc(n.numero)+")":""):"",n.pages?esc(n.pages):""].filter(Boolean).join(", ");
+  return `<div class="aj-notice"><div class="t">${esc(n.titre||"(titre inconnu)")}</div>
+   <div class="m">${esc(aut.slice(0,6).join(", "))}${aut.length>6?" et al.":""} (${esc(n.annee||"?")})${ref?" — "+ref:""}</div>
+   <div class="m">DOI : ${esc(n.doi)}${n.cites!=null?" · 🌍 cité "+esc(n.cites)+" fois":""} · ${pdfDepose?"📎 ton PDF déposé":(n.pdf_libre&&n.pdf_libre.length?"📗 PDF en accès libre":"🔒 PDF payant (à déposer)")}</div>
+   ${n.resume?`<div class="r">${esc(n.resume)}</div>`:""}
+   <div class="b">${n.deja?'<span class="tbs-b eleve">✓ Déjà dans ta bibliothèque</span>':n.en_file?'<span class="tbs-b">Déjà en cours d\'ajout</span>':`<button class="on" data-ajo="${i}">➕ Ajouter cet article</button>`}</div></div>`; }
+function rendre(msg){ $("aj-boite").innerHTML=`<div style="display:flex;align-items:center;gap:10px"><button id="aj-ferme">← Retour</button><h2>➕ Ajouter un article</h2></div>
+  <p class="aide">Colle un <b>DOI</b>, un <b>lien</b> ou le <b>titre</b> de l'article, ou dépose son <b>PDF</b>. Je récupère la notice complète (auteurs, titre, année, revue, pages…), je cherche le PDF en accès libre, puis <b>Claude rédige la fiche</b> en suivant toutes les règles de vérification. Sans texte intégral, pas de fiche : rien n'est inventé.</p>
+  ${SERVEUR?"":'<p class="tbs-vide">Ouvre la bibliothèque par « Ouvrir ma bibliothèque » pour pouvoir ajouter des articles.</p>'}
+  <div class="aj-ligne"><input id="aj-q" placeholder="10.1037/… , https://doi.org/… ou titre de l'article" value="${esc(($("aj-q")||{}).value||"")}"><button id="aj-go" class="on">🔎 Chercher</button></div>
+  <div id="aj-depot" tabindex="0">${pdfDepose?`📎 <b>${esc(nomPdf)}</b> déposé — <a href="#" id="aj-retire">retirer</a>`:"📄 Glisse le PDF ici, ou clique pour le choisir"}<input type="file" id="aj-fichier" accept="application/pdf" hidden></div>
+  <div id="aj-res">${msg||notices.map(carte).join("")}</div>
+  <h3 style="font-size:15px;margin:18px 0 6px">Articles en cours d'ajout</h3><div id="aj-file"><p class="tbs-vide" style="padding:4px 0">Chargement…</p></div>`;
+  majFile(); }
+async function majFile(){ if(!SERVEUR||!$("aj-file")) return; let reg={}; try{ reg=await (await fetch("/api/ajout",{cache:"no-store"})).json(); }catch(e){ return; }
+  const L=Object.entries(reg).sort((a,b)=>String(b[1].maj||"").localeCompare(String(a[1].maj||"")));
+  $("aj-file").innerHTML=L.length?L.map(([d,e])=>`<div class="aj-etat"><span class="p">${ICONES[e.statut]||"•"}</span><div style="flex:1"><b>${esc((e.auteurs||[""])[0].split(" ").pop())} ${esc(e.annee||"")}</b> — ${esc(e.titre||d)}<div class="m">${esc(LIB[e.statut]||e.statut)} : ${esc(e.message||"")}</div>
+     ${["pdf_manquant","pdf_douteux"].includes(e.statut)?`<button data-ajpdf="${esc(d)}" style="margin-top:4px">📎 Déposer le PDF</button>`:""}${e.statut==="pret_pour_fiche"?`<button data-ajcopie="${esc(d)}" style="margin-top:4px">📋 Copier la demande pour Claude</button>`:""}</div></div>`).join("")
+    :'<p class="tbs-vide" style="padding:4px 0">Aucun article en cours. Cherche un article ci-dessus pour l\'ajouter.</p>';
+  const actif=L.some(([,e])=>["recherche_pdf","fiche_en_cours"].includes(e.statut)); clearTimeout(minuteur); if(actif&&$("aj-fond").classList.contains("ouvert")) minuteur=setTimeout(majFile,5000); }
+async function chercher(){ const q=$("aj-q").value.trim(); if(!q) return toast("Colle un DOI, un lien ou un titre"); $("aj-res").innerHTML='<p class="tbs-vide">Recherche de la notice…</p>';
+  try{ notices=await api({action:"chercher",q}); $("aj-res").innerHTML=notices.length?notices.map(carte).join(""):'<p class="tbs-vide">Aucun article trouvé. Vérifie le DOI ou essaie avec le titre exact.</p>'; }
+  catch(e){ $("aj-res").innerHTML='<p class="tbs-vide">Recherche impossible (pas de connexion ?). Réessaie dans un instant.</p>'; } }
+function lireFichier(f,cible){ if(!f||!/pdf$/i.test(f.type||f.name)) return toast("Choisis un fichier PDF"); const r=new FileReader();
+  r.onload=async()=>{ pdfDepose=String(r.result).split(",")[1]; nomPdf=f.name;
+    if(cible){ const e=(await (await fetch("/api/ajout",{cache:"no-store"})).json())[cible]||{doi:cible}; await api({action:"ajouter",notice:Object.assign({},e,{doi:cible}),pdf:pdfDepose}); pdfDepose=null; toast("✓ PDF reçu : je reprends l'ajout"); return rendre(); }
+    rendre('<p class="tbs-vide">Je lis le DOI du PDF…</p>');
+    try{ const res=await api({action:"pdf",pdf:pdfDepose}); notices=res.notices||[]; $("aj-res").innerHTML=notices.length?notices.map(carte).join(""):`<p class="tbs-vide">Je n'ai pas trouvé de DOI dans ce PDF. Colle son DOI ou son titre ci-dessus et clique « Chercher » : ton PDF sera utilisé.</p>`; }
+    catch(e){ $("aj-res").innerHTML='<p class="tbs-vide">Lecture du PDF impossible.</p>'; } };
+  r.readAsDataURL(f); }
+document.addEventListener("click",async e=>{ if(!$("aj-fond")||!$("aj-fond").classList.contains("ouvert")) return;
+  const t=e.target;
+  if(t.id==="aj-ferme"||t.id==="aj-fond"){ $("aj-fond").classList.remove("ouvert"); clearTimeout(minuteur); return; }
+  if(t.id==="aj-go") return chercher();
+  if(t.id==="aj-retire"){ e.preventDefault(); pdfDepose=null; nomPdf=""; return rendre(); }
+  if(t.closest("#aj-depot")&&t.id!=="aj-retire"){ const i=$("aj-fichier"); i.dataset.cible=""; return i.click(); }
+  const a=t.closest("[data-ajo]"); if(a){ if(attente) return; attente=true; a.disabled=true; a.textContent="Ajout…";
+    try{ await api({action:"ajouter",notice:notices[+a.dataset.ajo],pdf:pdfDepose}); toast("✓ Article ajouté : je cherche le PDF puis Claude fera la fiche"); pdfDepose=null; nomPdf=""; notices=[]; $("aj-q").value=""; rendre(); }
+    catch(x){ toast("⚠ Ajout impossible : réessaie"); a.disabled=false; a.textContent="➕ Ajouter cet article"; } attente=false; return; }
+  const p=t.closest("[data-ajpdf]"); if(p){ const i=$("aj-fichier"); i.dataset.cible=p.dataset.ajpdf; return i.click(); }
+  const c=t.closest("[data-ajcopie]"); if(c){ const d=c.dataset.ajcopie; try{ await navigator.clipboard.writeText(`Fais la fiche de l'article ajouté depuis ma bibliothèque (DOI ${d}), en suivant toutes les règles du projet (fichier data/a_ajouter.json).`); toast("✓ Demande copiée : colle-la dans une conversation avec Claude"); }catch(x){ toast("Dis à Claude : « fais les fiches en attente »"); } }
+});
+document.addEventListener("change",e=>{ if(e.target.id==="aj-fichier"){ lireFichier(e.target.files[0],e.target.dataset.cible||""); e.target.value=""; } });
+document.addEventListener("keydown",e=>{ if(!$("aj-fond").classList.contains("ouvert")) return; if(e.key==="Enter"&&e.target.id==="aj-q") chercher(); if(e.key==="Escape"){ e.stopPropagation(); $("aj-fond").classList.remove("ouvert"); } },true);
+["dragover","dragenter"].forEach(ev=>document.addEventListener(ev,e=>{ const z=e.target.closest&&e.target.closest("#aj-depot"); if(z){ e.preventDefault(); z.classList.add("survol"); } }));
+document.addEventListener("dragleave",e=>{ const z=e.target.closest&&e.target.closest("#aj-depot"); if(z) z.classList.remove("survol"); });
+document.addEventListener("drop",e=>{ const z=e.target.closest&&e.target.closest("#aj-depot"); if(z){ e.preventDefault(); z.classList.remove("survol"); lireFichier(e.dataTransfer.files[0],""); } });
+function ouvrir(){ $("aj-fond").classList.add("ouvert"); rendre(); setTimeout(()=>$("aj-q")&&$("aj-q").focus(),50); }
+window.ouvrirAjout=ouvrir;
+const nav=()=>{ const n=document.getElementById("nav-vues"); if(!n) return setTimeout(nav,200);
+  if(!n.querySelector("#aj-nav")){ const b=document.createElement("button"); b.id="aj-nav"; b.textContent="➕ Ajouter un article"; n.appendChild(b); }
+  document.getElementById("aj-nav").onclick=e=>{ e.stopPropagation(); ouvrir(); }; };
+nav();
+})();
+</script>
 <!-- ===================== Onglet « Tableaux » : le classeur de synthèse dans la bibliothèque ===================== -->
 <style>
 #tb-fond{position:fixed;inset:0;z-index:43;background:var(--bg);display:none;flex-direction:column}
@@ -1692,6 +1778,11 @@ if(SERVEUR) charger().then(()=>{ const b=document.getElementById("vt-nav"); if(b
 .tbs-filtres button.on{background:var(--accent);border-color:var(--accent);color:var(--sur-accent)}
 .tbs-filtres select{min-height:30px;border:1px solid var(--ligne);border-radius:var(--r-s);background:var(--carte);color:var(--texte);padding:2px 6px;font:inherit;font-size:13px}
 .tbs-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}
+.tbs-grille:has(.tbs-preuve){grid-template-columns:repeat(auto-fill,minmax(440px,1fr))}
+.tbs-preuve .titre{font-size:15.5px;line-height:1.4}
+.tbs-sens{font-size:13.5px;line-height:1.5;margin-top:6px;color:var(--texte)}
+.tbs-sens b{color:var(--accent);font-weight:600}
+.tbs-cit{margin:4px 0 6px;padding:6px 10px;border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--carte));font-style:italic;font-size:13px;line-height:1.5}
 .tbs-barre{display:grid;grid-template-columns:minmax(150px,260px) 1fr auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--ligne);font-size:14px}
 .tbs-barre:first-child{border-top:0}
 .tbs-barre .piste{height:10px;border-radius:99px;background:color-mix(in srgb,var(--texte) 7%,var(--carte));overflow:hidden}
@@ -1752,7 +1843,17 @@ function corpsBrut(){ const o=T.onglets[actif], el=document.getElementById("tb-c
 // ===== Rubriques simplifiées =====
 const SECTIONS=[["ensemble","🏠 Vue d'ensemble"],["preuves","🔬 Ce que disent les études"],["hypotheses","🎯 Mes hypothèses"],["echelles","📏 Les échelles"],["puissance","🧮 Combien de participants ?"],["brut","📊 Tableaux complets"]];
 let section="ensemble"; try{ const s=localStorage.getItem("tb_section"); if(s&&SECTIONS.some(x=>x[0]===s)) section=s; }catch(e){}
-const FP={niv:"tous",isole:false,bloc:""}, FE={vue:"catalogue"};
+const FP={niv:"tous",isole:false,bloc:""}, FE={vue:"catalogue",vars:new Set()};
+try{ (JSON.parse(localStorage.getItem("tb_vars")||"[]")).forEach(v=>FE.vars.add(v)); }catch(e){}
+// variables étudiées dans la thèse (VD et processus) : reconnues dans le construit, l'échelle ou le processus mesuré
+const VARS=[["solitude","Solitude",/solitude|loneliness/i],["isolement","Isolement social",/isolement|isolation|social network|réseau social|lubben/i],
+  ["appartenance","Sentiment d'appartenance",/appartenance|belonging|sobi/i],["identite","Identification / identité partagée",/identif|identité|identity|fusion|nous|we-ness/i],
+  ["pes","Synchronie émotionnelle (PES)",/synchronie|\bPES\b|perceived emotional synchrony/i],["participation","Participation aux rassemblements",/participation|rassemblement|gathering|fréquentation/i],
+  ["soutien","Soutien social",/soutien|support/i],["bienetre","Bien-être, santé mentale",/bien-être|well-being|satisfaction de vie|satisfaction with life|swls|dépression|anxiété|stress|dass|affect/i],
+  ["estime","Estime de soi",/estime|self-esteem|rosenberg/i]];
+const varsDe=txt=>VARS.filter(([k,,re])=>re.test(txt)).map(v=>v[0]);
+function puceVars(comptes){ return `<div class="tbs-filtres"><b>Variables de ton étude :</b><button data-tbvar="*" class="${FE.vars.size?"":"on"}">Toutes</button>${VARS.map(([k,nom])=>`<button data-tbvar="${k}" class="${FE.vars.has(k)?"on":""}" ${comptes[k]?"":'style="border-style:dashed;opacity:.75" title="Aucune échelle pour cette variable : à rechercher"'}>${esc(nom)} (${comptes[k]||0})</button>`).join("")}</div>`; }
+const garderVars=txt=>!FE.vars.size||varsDe(txt).some(k=>FE.vars.has(k));
 const ong=re=>T.onglets.find(o=>re.test(o.nom));
 const idxOng=re=>T.onglets.findIndex(o=>re.test(o.nom));
 function tableDe(o){ if(!o) return {ent:[],rows:[],reste:[]}; const L=o.lignes; let fin=L.findIndex((l,i)=>i>0&&!l.length); if(fin<0) fin=L.length;
@@ -1770,6 +1871,11 @@ function puces(txt){ const L=String(txt||"").split(/\n+/).map(x=>x.replace(/^\s*
   if(!L.length) return '<span class="tbs-vide" style="padding:0">—</span>';
   return `<ul class="tbs-liste">${L.map(x=>{ const m=x.match(/^([A-Z][\wÀ-ÿ-]+\d{4}[\w-]*)\s*:\s*(.*)$/s); return `<li>${m?ficheLien(m[1])+" — "+hl(m[2]):hl(x)}</li>`; }).join("")}</ul>`; }
 
+const ouvertsEns=new Set();
+function listeEns(bloc,type){ const P=tableDe(ong(/preuves/i)), e=P.ent, cB=colDe(e,/^bloc/i), cN=colDe(e,/niveau/i), cI=colDe(e,/isol/i), cS=colDe(e,/fiche/i), cT=colDe(e,/titre clair/i), cP=colDe(e,/prédicteur/i), cR=colDe(e,/^résultat/i);
+  const ls=P.rows.filter(l=>val(l,cB)===bloc&&(type==="el"?/^élev/i.test(val(l,cN)):/^oui|^partiel/i.test(val(l,cI))));
+  return `<ul class="tbs-liste" style="color:var(--texte)">${ls.map(l=>`<li>${ficheLien(val(l,cS))} — ${esc(val(l,cT)||val(l,cP)+" → "+val(l,cR))} <span class="tbs-b ${niveauCl(val(l,cN))}">${esc(val(l,cN).split(/\s+—\s+/)[0])}</span></li>`).join("")}</ul>
+    <button class="tbs-lien" data-tbgo="${type}:${esc(bloc)}">Voir ces résultats en détail →</button>`; }
 function vueEnsemble(el){ const P=tableDe(ong(/preuves/i)), M=tableDe(ong(/manques/i)), C=ong(/couverture/i);
   const cN=colDe(P.ent,/niveau/i), cS=colDe(P.ent,/fiche/i), cI=colDe(P.ent,/isol/i);
   const nRes=P.rows.length, nArt=new Set(P.rows.map(l=>val(l,cS))).size, nEl=P.rows.filter(l=>/^élev/i.test(val(l,cN))).length, nIs=P.rows.filter(l=>/^oui/i.test(val(l,cI))).length;
@@ -1786,23 +1892,32 @@ function vueEnsemble(el){ const P=tableDe(ong(/preuves/i)), M=tableDe(ong(/manqu
    ${manques.length?`<h3>⚠️ Ce qui manque dans la littérature <small>— l'argument de ta thèse</small></h3>${manques.map(m=>{ const i=m.indexOf(". "); return `<div class="tbs-carte">${i>0&&i<60?`<span class="titre">${esc(m.slice(0,i+1))}</span> ${hl(m.slice(i+2))}`:hl(m)}</div>`; }).join("")}`:""}
    <h3>📚 Sur quoi portent les résultats <small>— nombre de résultats par thème ; en dessous, combien sont solides</small></h3>
    <div class="tbs-carte">${blocs.map(b=>`<div class="tbs-barre"><div>${esc(b.nom)}</div><div class="piste"><i style="width:${pc(b.res,max)}%"></i></div><b>${b.res} résultat${b.res>1?"s":""}</b>
-     <div class="detail">${b.art} article(s) · ${b.lon} longitudinal(aux) ou expérimental(aux) · ${b.iso} chez des publics isolés · <span style="color:${b.el?"#2e9e55":"#c0392b"}">${b.el} à preuve élevée</span></div></div>`).join("")}</div>
+     <div class="detail">${b.art} article(s) · ${b.lon} longitudinal(aux) ou expérimental(aux) · ${b.iso?`<button class="tbs-lien" data-tbd="iso:${esc(b.nom)}">${b.iso} chez des publics isolés</button>`:"0 chez des publics isolés"} · ${b.el?`<button class="tbs-lien" style="color:#2e9e55" data-tbd="el:${esc(b.nom)}">${b.el} à preuve élevée ▾</button>`:'<span style="color:#c0392b">0 à preuve élevée</span>'}
+       ${ouvertsEns.has("el:"+b.nom)?listeEns(b.nom,"el"):""}${ouvertsEns.has("iso:"+b.nom)?listeEns(b.nom,"iso"):""}</div></div>`).join("")}</div>
    ${sous.map((s,i)=>`<h3>${i===0?"👥 Tes publics sont-ils couverts ?":i===1?"🗂️ Thèmes de tes fiches":"🧭 Fiches par étude de ta thèse"} <small>— ${esc(s.ent[0])}</small></h3><div class="tbs-carte">${barres(s,i===2?"hypothèse(s)":"fiche(s)")}</div>${s.note?`<p class="tbs-intro">${esc(s.note)}</p>`:""}`).join("")}
   </div>`; }
 
 function vuePreuves(el){ const P=tableDe(ong(/preuves/i)); const e=P.ent;
-  const c={bloc:colDe(e,/^bloc/i),pred:colDe(e,/prédicteur|predicteur/i),res:colDe(e,/^résultat/i),eff:colDe(e,/effet/i),des:colDe(e,/design/i),pop:colDe(e,/population/i),iso:colDe(e,/isol/i),niv:colDe(e,/niveau/i),src:colDe(e,/fiche/i)};
+  const c={bloc:colDe(e,/^bloc/i),pred:colDe(e,/prédicteur|predicteur/i),res:colDe(e,/^résultat/i),eff:colDe(e,/effet/i),des:colDe(e,/design/i),pop:colDe(e,/population/i),iso:colDe(e,/isol/i),niv:colDe(e,/niveau/i),src:colDe(e,/fiche/i),
+    tc:colDe(e,/titre clair/i),int:colDe(e,/veut dire/i),pre:colDe(e,/précisions/i),ext:colDe(e,/extrait/i),pg:colDe(e,/page du pdf/i)};
   const blocsTous=[...new Set(P.rows.map(l=>val(l,c.bloc)))];
   let rows=P.rows.filter(l=>(FP.niv==="tous"||niveauCl(val(l,c.niv))===FP.niv)&&(!FP.isole||/^oui|^partiel/i.test(val(l,c.iso)))&&(!FP.bloc||val(l,c.bloc)===FP.bloc)&&passe(l.join(" ")));
   const parBloc={}; rows.forEach(l=>(parBloc[val(l,c.bloc)]=parBloc[val(l,c.bloc)]||[]).push(l));
   const ordreN={eleve:0,modere:1,faible:2,"":3};
-  const carte=l=>{ const niv=val(l,c.niv), [nv,...just]=niv.split(/\s+—\s+/), iso=val(l,c.iso);
-    return `<div class="tbs-carte"><div class="titre">${hl(val(l,c.pred))} → ${hl(val(l,c.res))}</div>
-      ${val(l,c.eff)?`<div class="tbs-effet">${hl(val(l,c.eff))}</div>`:""}
-      <div class="tbs-badges"><span class="tbs-b ${niveauCl(niv)}" title="${esc(just.join(" — "))}">Preuve : ${esc(nv||"—")}</span><span class="tbs-b">${hl(val(l,c.des).split(/[(,;]/)[0].trim())}</span>${/^oui|^partiel/i.test(iso)?`<span class="tbs-b isole">👥 ${/^partiel/i.test(iso)?"En partie public isolé":"Public isolé / vulnérable"}</span>`:""}<span style="margin-left:auto">${ficheLien(val(l,c.src))}</span></div>
-      <details><summary>Détails</summary><div class="tbs-faits"><div><span>Population</span>${hl(val(l,c.pop))}</div><div><span>Design</span>${hl(val(l,c.des))}</div><div><span>Pourquoi ce niveau de preuve</span>${hl(just.join(" — ")||niv)}</div>${iso&&!/^non$/i.test(iso)?`<div><span>Public isolé ?</span>${hl(iso)}</div>`:""}</div></details></div>`; };
+  const carte=l=>{ const niv=val(l,c.niv), [nv,...just]=niv.split(/\s+—\s+/), iso=val(l,c.iso), src=val(l,c.src), fi=(typeof F!=="undefined"&&F["f:"+src])||{};
+    const titre=val(l,c.tc)||(val(l,c.pred)+" → "+val(l,c.res)), sens=val(l,c.int), ext=val(l,c.ext), pg=val(l,c.pg);
+    return `<div class="tbs-carte tbs-preuve"><div class="tbs-badges" style="margin:0 0 6px"><span class="tbs-b ${niveauCl(niv)}" title="${esc(just.join(" — "))}">${{eleve:"🟢",modere:"🟠",faible:"🔴"}[niveauCl(niv)]||"⚪"} Preuve ${esc((nv||"—").toLowerCase())}</span><span class="tbs-b">${hl(val(l,c.des).split(/[(,;]/)[0].trim())}</span>${/^oui|^partiel/i.test(iso)?`<span class="tbs-b isole">👥 ${/^partiel/i.test(iso)?"En partie public isolé":"Public isolé / vulnérable"}</span>`:""}<span style="margin-left:auto">${ficheLien(src)}</span></div>
+      <div class="titre">${hl(titre)}</div>
+      ${sens?`<div class="tbs-sens"><b>Ce que ça veut dire :</b> ${hl(sens)}</div>`:""}
+      <details><summary>Détails tirés de l'article</summary><div class="tbs-faits" style="grid-template-columns:1fr">
+        ${val(l,c.pre)?`<div><span>Précisions</span>${hl(val(l,c.pre))}</div>`:""}
+        <div><span>Résultat en bref</span>${hl(val(l,c.pred))} → ${hl(val(l,c.res))}${val(l,c.eff)?`<div class="tbs-effet">${hl(val(l,c.eff))}</div>`:""}</div>
+        <div><span>Qui a été étudié</span>${hl(val(l,c.pop))}</div><div><span>Comment (design)</span>${hl(val(l,c.des))}</div>
+        <div><span>Pourquoi ce niveau de preuve</span>${hl(just.join(" — ")||niv)}</div>
+        ${ext?`<div><span>Extrait de l'article (mot pour mot)</span><blockquote class="tbs-cit">${hl(ext)}</blockquote>${fi.pdf?`<button class="tbs-lien" data-tbpdf="${esc(fi.pdf)}#p=${esc(pg||1)}" data-titre="${esc(src.split("_")[0])}">📕 Voir dans le PDF${pg?" (page "+esc(pg)+")":""}</button>`:""}</div>`:""}
+      </div></details></div>`; };
   const n=k=>P.rows.filter(l=>niveauCl(val(l,c.niv))===k).length;
-  el.innerHTML=`<div class="tbs"><p class="tbs-intro">Chaque carte = <b>un résultat</b> rapporté par un article (tiré de sa fiche vérifiée). La pastille de couleur dit <b>à quel point on peut s'y fier</b> (design et taille de l'échantillon). Les effets ne se comparent pas directement entre eux (r, β, d… viennent d'études différentes). Clique sur le nom de l'auteur pour lire la fiche.</p>
+  el.innerHTML=`<div class="tbs"><p class="tbs-intro">Chaque carte = <b>un résultat</b> d'un article, dit en clair, avec <b>ce que ça veut dire</b> selon les auteurs. La pastille dit <b>à quel point on peut s'y fier</b> (🟢 élevée, 🟠 modérée, 🔴 faible). « Détails tirés de l'article » donne les chiffres et un extrait mot pour mot, avec un lien vers la bonne page du PDF. Tout est vérifié automatiquement dans le texte de l'article : rien n'est inventé. Clique sur l'auteur pour lire la fiche.</p>
    <div class="tbs-filtres"><b>Preuve :</b>${[["tous","Toutes ("+P.rows.length+")"],["eleve","🟢 Élevée ("+n("eleve")+")"],["modere","🟠 Modérée ("+n("modere")+")"],["faible","🔴 Faible ("+n("faible")+")"]].map(([k,x])=>`<button data-fpn="${k}" class="${FP.niv===k?"on":""}">${x}</button>`).join("")}
     <button data-fpi="1" class="${FP.isole?"on":""}">👥 Seulement publics isolés</button>
     <select data-fpb="1" aria-label="Thème"><option value="">Tous les thèmes</option>${blocsTous.map(b=>`<option ${FP.bloc===b?"selected":""}>${esc(b)}</option>`).join("")}</select></div>
@@ -1829,8 +1944,9 @@ function vueEchelles(el){ const K=tableDe(ong(/catalogue/i)), A=tableDe(ong(/par
   if(FE.vue==="catalogue"){ const e=K.ent; const ci=re=>colDe(e,re);
     const c={con:ci(/^construit/i),ech:ci(/^échelle/i),pro:ci(/projet/i),it:ci(/nb d'items/i),tps:ci(/temps/i),fr:ci(/validation fran/i),dr:ci(/droits/i),fra:ci(/fragiles/i)};
     const autres=e.map((h,i)=>i).filter(i=>!Object.values(c).includes(i));
-    const rows=K.rows.filter(l=>passe(l.join(" ")));
-    el.innerHTML=`<div class="tbs"><p class="tbs-intro">Une carte par instrument de ton protocole, avec ce qu'il faut savoir pour choisir : <b>longueur</b>, <b>version française</b>, <b>droits</b> et <b>adaptation à tes publics</b>. Les mentions <span class="tbs-a-voir">À rechercher</span> signalent une information pas encore vérifiée (rien n'a été deviné).</p>${onglets}
+    const txtV=l=>val(l,c.con)+" "+val(l,c.ech), comptes={}; K.rows.forEach(l=>varsDe(txtV(l)).forEach(k=>comptes[k]=(comptes[k]||0)+1));
+    const rows=K.rows.filter(l=>passe(l.join(" "))&&garderVars(txtV(l)));
+    el.innerHTML=`<div class="tbs"><p class="tbs-intro">Une carte par instrument de ton protocole, avec ce qu'il faut savoir pour choisir : <b>longueur</b>, <b>version française</b>, <b>droits</b> et <b>adaptation à tes publics</b>. Les mentions <span class="tbs-a-voir">À rechercher</span> signalent une information pas encore vérifiée (rien n'a été deviné). Choisis les variables de ton étude pour ne voir que leurs échelles ; une variable en pointillés n'a encore aucune échelle.</p>${onglets}${puceVars(comptes)}
      <div class="tbs-grille">${rows.map(l=>`<div class="tbs-carte"><div class="titre">${hl(val(l,c.ech))}</div><div class="sous">${hl(val(l,c.con))}</div>
       <div class="tbs-badges">${/^oui/i.test(val(l,c.pro))?'<span class="tbs-b eleve">Dans ton projet</span>':val(l,c.pro)?`<span class="tbs-b">${hl(val(l,c.pro))}</span>`:""}</div>
       <div class="tbs-faits"><div><span>Items</span>${court(val(l,c.it))}</div><div><span>Temps</span>${court(val(l,c.tps))}</div><div><span>Version française</span>${court(val(l,c.fr))}</div><div><span>Droits d'usage</span>${court(val(l,c.dr))}</div></div>
@@ -1840,8 +1956,9 @@ function vueEchelles(el){ const K=tableDe(ong(/catalogue/i)), A=tableDe(ong(/par
     document.getElementById("tb-nb").textContent=`${rows.length} échelle(s)`; return; }
   const e=A.ent, ci=re=>colDe(e,re);
   const c={art:ci(/^article/i),et:ci(/^étude/i),ech:ci(/^échantillon/i),pro:ci(/processus/i),con:ci(/^construit/i),sc:ci(/^échelle/i),ref:ci(/référence/i),ver:ci(/^version/i),it:ci(/nb d'items/i),ex:ci(/exemples/i),fo:ci(/format/i),fi:ci(/fidélité/i),mo:ci(/moment/i),re:ci(/remarque/i),fiche:ci(/^fiche/i)};
-  const rows=A.rows.filter(l=>passe(l.join(" "))); const grp={}; rows.forEach(l=>(grp[val(l,c.art)]=grp[val(l,c.art)]||[]).push(l));
-  el.innerHTML=`<div class="tbs"><p class="tbs-intro">Pour chaque article lu, <b>quelles échelles il utilise</b>, étude par étude : utile pour reprendre une mesure ou comparer des versions. Tout vient du texte intégral.</p>${onglets}
+  const txtV=l=>val(l,c.con)+" "+val(l,c.pro)+" "+val(l,c.sc), comptes={}; A.rows.forEach(l=>varsDe(txtV(l)).forEach(k=>comptes[k]=(comptes[k]||0)+1));
+  const rows=A.rows.filter(l=>passe(l.join(" "))&&garderVars(txtV(l))); const grp={}; rows.forEach(l=>(grp[val(l,c.art)]=grp[val(l,c.art)]||[]).push(l));
+  el.innerHTML=`<div class="tbs"><p class="tbs-intro">Pour chaque article lu, <b>quelles échelles il utilise</b>, étude par étude : utile pour reprendre une mesure ou comparer des versions. Tout vient du texte intégral.</p>${onglets}${puceVars(comptes)}
    ${Object.entries(grp).map(([a,ls])=>{ const etudes={}; ls.forEach(l=>(etudes[val(l,c.et)]=etudes[val(l,c.et)]||[]).push(l));
      return `<div class="tbs-carte"><div class="titre">${hl(a)}</div>${Object.entries(etudes).map(([et,ms])=>`<div class="sous" style="margin-top:10px;font-weight:600;color:var(--texte)">${hl(et)}</div>${ms[0]&&val(ms[0],c.ech)?`<div class="sous">${hl(val(ms[0],c.ech))}</div>`:""}
        <ul class="tbs-liste">${ms.map(l=>`<li><b>${hl(val(l,c.con)||val(l,c.pro))}</b> : ${hl(val(l,c.sc))}${val(l,c.ref)?` <span class="sous">(${hl(val(l,c.ref))})</span>`:""}
@@ -1865,6 +1982,10 @@ function ouvrirFicheTb(id){ const f=F[id]; if(!f) return; document.getElementByI
 document.addEventListener("click",e=>{ if(!document.getElementById("tb-fond").classList.contains("ouvert")) return;
   const s=e.target.closest("[data-tbs]"); if(s){ section=s.dataset.tbs; try{ localStorage.setItem("tb_section",section); }catch(x){} cherche=""; if(section==="brut"){ actif=Math.max(0,idxOng(/preuves/i)); tri={col:-1,sens:1}; } entete(); corps(); document.getElementById("tb-corps").scrollTop=0; return; }
   const f=e.target.closest("[data-tbf]"); if(f){ ouvrirFicheTb(f.dataset.tbf); return; }
+  const dd=e.target.closest("[data-tbd]"); if(dd){ const k=dd.dataset.tbd; ouvertsEns.has(k)?ouvertsEns.delete(k):ouvertsEns.add(k); const sc=document.getElementById("tb-corps").scrollTop; corps(); document.getElementById("tb-corps").scrollTop=sc; return; }
+  const go=e.target.closest("[data-tbgo]"); if(go){ const [ty,...b]=go.dataset.tbgo.split(":"); FP.bloc=b.join(":"); FP.niv=ty==="el"?"eleve":"tous"; FP.isole=ty==="iso"; section="preuves"; cherche=""; entete(); corps(); document.getElementById("tb-corps").scrollTop=0; return; }
+  const pv=e.target.closest("[data-tbvar]"); if(pv){ const k=pv.dataset.tbvar; if(k==="*") FE.vars.clear(); else FE.vars.has(k)?FE.vars.delete(k):FE.vars.add(k); try{ localStorage.setItem("tb_vars",JSON.stringify([...FE.vars])); }catch(x){} corps(); return; }
+  const pg=e.target.closest("[data-tbpdf]"); if(pg){ const [u,p]=pg.dataset.tbpdf.split("#p="); window.ouvrirLiseuse&&window.ouvrirLiseuse(u,+p||1,pg.dataset.titre||""); return; }
   const n=e.target.closest("[data-fpn]"); if(n){ FP.niv=n.dataset.fpn; corps(); return; }
   if(e.target.closest("[data-fpi]")){ FP.isole=!FP.isole; corps(); return; }
   const v=e.target.closest("[data-fev]"); if(v){ FE.vue=v.dataset.fev; corps(); return; } });

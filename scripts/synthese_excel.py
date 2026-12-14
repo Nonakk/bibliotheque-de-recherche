@@ -58,10 +58,12 @@ def feuille(nom, entetes, lignes, largeurs, couleur_par=None):
 
 feuille("Synthèse des preuves",
         ["Bloc", "Prédicteur / processus", "Résultat", "Effet (tel que rapporté)", "Design", "Population",
-         "Public isolé ou vulnérable ?", "Niveau de preuve", "Fiche source"],
+         "Public isolé ou vulnérable ?", "Niveau de preuve", "Fiche source",
+         "Titre clair", "Ce que ça veut dire", "Précisions (tirées de l'article)", "Extrait du PDF", "Page du PDF"],
         [[p["bloc"], p["predicteur"], p["resultat"], p["effet"], p["design"], p["population"], p["public_isole"],
-          p.get("niveau_preuve", ""), p["source"]] for p in preuves],
-        [20, 34, 30, 42, 30, 36, 18, 30, 34], couleur_par=0)
+          p.get("niveau_preuve", ""), p["source"], p.get("titre_clair", ""), p.get("interpretation", ""),
+          p.get("precisions", ""), p.get("extrait", ""), p.get("extrait_page", "")] for p in preuves],
+        [20, 34, 30, 42, 30, 36, 18, 30, 34, 40, 50, 60, 60, 10], couleur_par=0)
 
 # Carte des manques : ce que le corpus couvre et ne couvre pas
 par_bloc = collections.defaultdict(list)

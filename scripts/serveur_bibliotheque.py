@@ -42,6 +42,10 @@ try:  # bibliothèque annexe de la veille (scripts/veille_registre.py)
 except Exception:
     VEILLE = None
 
+try:  # ajout d'un article depuis la page (scripts/ajout_article.py)
+    import ajout_article as AJOUT
+except Exception:
+    AJOUT = None
 try:  # surlignages et notes de la liseuse, reliés à Zotero (scripts/annotations_liseuse.py)
     import annotations_liseuse as ANNOT
 except Exception:
@@ -111,6 +115,11 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
                 return self.send_error(400)
             threading.Thread(target=ANNOT.renvoyer_en_attente, daemon=True).start()
             return self._json(200, json.dumps(ANNOT.pour_la_page(rel), ensure_ascii=False))
+        if self.path.split("?")[0] == "/api/ajout":
+            dernier[0] = time.time()
+            if not AJOUT:
+                return self.send_error(503)
+            return self._json(200, json.dumps(AJOUT.etat(), ensure_ascii=False))
         if self.path.split("?")[0] == "/api/lectures":
             dernier[0] = time.time()
             if SYNC:  # récupère d'abord les articles marqués « Lu » dans Zotero
@@ -123,11 +132,13 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         dernier[0] = time.time()
-        if self.path not in ("/api/lectures", "/api/veille", "/api/annotations", "/api/notes") \
+        if self.path not in ("/api/lectures", "/api/veille", "/api/annotations", "/api/notes", "/api/ajout") \
                 or not self._origine_ok() or not self._hote_ok():
             return self.send_error(403)
         if self.path == "/api/veille":
             return self._veille()
+        if self.path == "/api/ajout":
+            return self._ajout()
         if self.path in ("/api/annotations", "/api/notes"):
             return self._annotations()
         try:
@@ -191,6 +202,30 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
         except (KeyError, ValueError, AssertionError, json.JSONDecodeError, TypeError):
             return self.send_error(400)
         return self._json(200, json.dumps(res, ensure_ascii=False))
+
+    def _ajout(self):
+        """Ajout d'un article : {action: chercher, q} | {action: pdf, pdf (base64)} | {action: ajouter, notice, pdf?}."""
+        if not AJOUT:
+            return self.send_error(503)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            assert 0 < n < 90_000_000  # un PDF déposé (en base64) peut être gros
+            d = json.loads(self.rfile.read(n).decode("utf-8"))
+            a = d["action"]
+            if a == "chercher":
+                return self._json(200, json.dumps(AJOUT.chercher(str(d["q"])[:500]), ensure_ascii=False))
+            if a == "pdf":
+                import base64
+                doi, debut = AJOUT.doi_du_pdf(base64.b64decode(d["pdf"]))
+                res = AJOUT.chercher(doi) if doi else []
+                return self._json(200, json.dumps({"doi": doi, "debut": debut, "notices": res}, ensure_ascii=False))
+            if a == "ajouter":
+                no = d["notice"]
+                assert isinstance(no, dict) and AJOUT.DOI_RE.fullmatch(str(no.get("doi", "")))
+                return self._json(200, json.dumps(AJOUT.ajouter(no, d.get("pdf")), ensure_ascii=False))
+            raise ValueError(a)
+        except (KeyError, ValueError, AssertionError, json.JSONDecodeError, TypeError):
+            return self.send_error(400)
 
     def _veille(self):
         """Décision du chercheur sur un article de la veille : {cle, statut} (à intégrer, écarté, en veille)."""

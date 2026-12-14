@@ -74,7 +74,8 @@ for dossier in TEXTES:  # sinon : fichier texte dont le nom contient le DOI de l
         textes.setdefault("nom:" + t.stem.lower(), t)
 
 
-def verifier(fiche):
+def source_de(fiche):
+    """Fichier texte intégral d'une fiche (et son DOI)."""
     t = fiche.read_text(encoding="utf-8")
     m = re.search(r"https://doi\.org/(10\.\S+?)(?:[\s)*]|$)", t)
     doi = nettoyer_doi(m.group(1)) if m else None
@@ -82,6 +83,12 @@ def verifier(fiche):
     if not src and doi:
         cle = doi.replace("/", "_").replace(":", "_").lower()
         src = next((v for k, v in textes.items() if k.startswith("nom:") and cle in k), None)
+    return src, doi
+
+
+def verifier(fiche):
+    t = fiche.read_text(encoding="utf-8")
+    src, doi = source_de(fiche)
     if not src:
         return None, [], 0
     texte = src.read_text(encoding="utf-8", errors="ignore")
@@ -114,23 +121,29 @@ def verifier(fiche):
     return src.name, absents, len(nombres)
 
 
-cibles = [pathlib.Path(a) for a in sys.argv[1:]] or sorted(FICHES.glob("*.md"))
-lignes = ["# Contrôle de fiabilité des fiches", "",
-          "Chaque nombre des sections Résumé → Résultats est cherché dans le texte intégral de l'article.", "",
-          "| Fiche | Texte source | Nombres contrôlés | Absents du texte |", "|---|---|---|---|"]
-alerte = 0
-for f in cibles:
-    src, absents, n = verifier(f)
-    if src is None:
-        lignes.append(f"| {f.stem} | **texte introuvable** | — | — |")
-        continue
-    if absents:
-        alerte += 1
-    lignes.append(f"| {f.stem} | {src} | {n} | {', '.join(absents) if absents else 'aucun ✅'} |")
-lignes += ["", f"**{alerte} fiche(s) à revoir sur {len(cibles)}.** Un nombre absent n'est pas forcément faux "
-           "(calcul, conversion, arrondi fait par l'agent), mais il doit alors être expliqué dans la fiche."]
-if not sys.argv[1:]:  # le rapport global n'est réécrit que lors du contrôle de TOUTES les fiches
-    dest = SORTIES / "verifications"
-    dest.mkdir(parents=True, exist_ok=True)
-    (dest / "fiabilite_fiches.md").write_text("\n".join(lignes), encoding="utf-8")
-print("\n".join(lignes[-12:]) if len(cibles) > 1 else "\n".join(lignes[6:]))
+
+def main():
+    cibles = [pathlib.Path(a) for a in sys.argv[1:]] or sorted(FICHES.glob("*.md"))
+    lignes = ["# Contrôle de fiabilité des fiches", "",
+              "Chaque nombre des sections Résumé → Résultats est cherché dans le texte intégral de l'article.", "",
+              "| Fiche | Texte source | Nombres contrôlés | Absents du texte |", "|---|---|---|---|"]
+    alerte = 0
+    for f in cibles:
+        src, absents, n = verifier(f)
+        if src is None:
+            lignes.append(f"| {f.stem} | **texte introuvable** | — | — |")
+            continue
+        if absents:
+            alerte += 1
+        lignes.append(f"| {f.stem} | {src} | {n} | {', '.join(absents) if absents else 'aucun ✅'} |")
+    lignes += ["", f"**{alerte} fiche(s) à revoir sur {len(cibles)}.** Un nombre absent n'est pas forcément faux "
+               "(calcul, conversion, arrondi fait par l'agent), mais il doit alors être expliqué dans la fiche."]
+    if not sys.argv[1:]:  # le rapport global n'est réécrit que lors du contrôle de TOUTES les fiches
+        dest = SORTIES / "verifications"
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "fiabilite_fiches.md").write_text("\n".join(lignes), encoding="utf-8")
+    print("\n".join(lignes[-12:]) if len(cibles) > 1 else "\n".join(lignes[6:]))
+
+
+if __name__ == "__main__":
+    main()

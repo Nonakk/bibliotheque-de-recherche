@@ -170,3 +170,13 @@ simplement, une question à la fois. Il n'a pas besoin de savoir coder : fais le
 
 ## Design et paramètres d'affichage
 La page « ⚙️ Paramètres » (bouton dans la barre des vues) règle l'apparence pour chaque utilisateur, dans son navigateur (localStorage « reglages ») : thème (auto, clair, brume, sépia, sombre, ardoise, nuit, contraste élevé), couleur principale, fond, coins, relief, taille du texte, polices de l'interface et de lecture, interligne, densité, largeur, articles par page, éléments des cartes, nom de la bibliothèque, prénom et message d'accueil, page d'ouverture, réglages de la liseuse, animations ; export, import et remise à zéro. Les réglages sont appliqués dès le chargement par le script « reglages-init » du <head> (variables CSS) ; le style « design-2 » s'appuie sur ces variables. Toute nouvelle vue doit utiliser ces variables (pas de couleur codée en dur).
+
+## Ajouter un article et synthèse lisible des preuves
+- Bouton « ➕ Ajouter un article » (`scripts/ajout_article.py`, route `/api/ajout`) : DOI, lien, titre ou PDF déposé →
+  notice complète (Crossref + OpenAlex), PDF libre ou déposé vérifié dans `articles/_nouveaux/`, texte dans
+  `data/textes_refs/`, file `data/a_ajouter.json`. La fiche est écrite par Claude : automatiquement si une commande
+  `claude` connectée existe (`claude_cli` dans config.json), sinon quand le chercheur dit « fais les fiches en attente ».
+  Sans texte intégral, pas de fiche.
+- Chaque résultat de `data/synthese_preuves.json` peut avoir `titre_clair`, `interpretation`, `precisions` et `extrait`
+  (citation mot pour mot) : `py scripts/verifier_preuves.py [--pages]` vérifie chaque extrait et chaque nombre dans le
+  texte intégral (rien d'inventé) et trouve la page du PDF.
