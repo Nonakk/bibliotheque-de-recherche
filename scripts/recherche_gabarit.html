@@ -532,6 +532,7 @@ function ligneRef(k, extra){
       if(L.pdf) act+=`<a href="${L.pdf}">📕 PDF</a>`; act+=`<button data-refs="${esc(d)}">📚 Ses références</button>`; }
   else act+=`<button data-sel="${esc(k)}">☆ Sélectionner</button>`;
   if(r.doi) act+=`<a href="https://doi.org/${esc(r.doi)}" target="_blank">🔗 DOI</a>`;
+  const dw=(d&&d.startsWith("10."))?d:String(r.doi||"").toLowerCase(); if(dw.startsWith("10.")) act+=`<button data-wl="${esc(dw)}" data-wlt="${esc(titre)}">☆ Wishlist</button>`;
   if(cit.length) act+=`<button data-cit="${esc(k)}">Qui la cite ?</button>`;
   return `<div class="ref"><div class="t">${esc(titre)}</div><div class="m">${esc(r.auteurs)}${r.annee?" ("+r.annee+")":""}${r.revue?" — <i>"+esc(r.revue)+"</i>":""}${r.cites?" · cité "+r.cites+" fois dans le monde":""}</div>${b}${extra||""}<div class="act">${act}</div></div>`; }
 function ouvrirVue(titre){ const nv0=document.getElementById("nav-vues"); if(nv0) document.getElementById("stats").after(nv0); $("vue").classList.add("ouvert"); document.body.style.overflow="hidden"; $("vue-barre").innerHTML=`<button id="vue-retour">← Retour à la recherche</button><h2>${titre}</h2>`;
@@ -586,7 +587,7 @@ function detailArticle(d){
   const lst=xs=>xs.map(o=>`<div class="ref"><a href="#" data-noeud="${esc(o)}">${esc(nomCourt(o))}</a> — <span class="m">${esc(ART[o].titre)}</span></div>`).join("")||'<div class="m">aucun</div>';
   $("vue-cote").innerHTML=`<div class="t" style="font-weight:700;font-size:15px">${esc(a.titre)}</div><div class="m">${esc(a.auteurs)} (${a.annee||"?"})${a.revue?" — <i>"+esc(a.revue)+"</i>":""}</div>
    <div class="m" style="margin:4px 0">${esc(L.theme||"")} ${L.etoiles?"· "+"★".repeat(L.etoiles):""} · cité ${a.cites||0} fois dans le monde</div>
-   <div class="actions">${L.fiche?`<button data-fiche="${L.fiche}">📄 Lire la fiche</button>`:""}${L.pdf?`<a href="${L.pdf}">📕 Ouvrir le PDF</a>`:""}<button data-refs="${esc(d)}">📚 Références (${a.liste.length})</button>${a.liste.length?`<button data-explo="${esc(d)}">🧭 Explorer depuis cet article</button>`:""}</div>
+   <div class="actions">${L.fiche?`<button data-fiche="${L.fiche}">📄 Lire la fiche</button>`:""}${L.pdf?`<a href="${L.pdf}">📕 Ouvrir le PDF</a>`:""}<button data-refs="${esc(d)}">📚 Références (${a.liste.length})</button>${d.startsWith("10.")?`<button data-wl="${esc(d)}" data-wlt="${esc(a.titre)}">☆ Wishlist</button>`:""}${a.liste.length?`<button data-explo="${esc(d)}">🧭 Explorer depuis cet article</button>`:""}</div>
    <h3 style="font-size:13.5px">Il cite ${cite.length} de tes articles</h3>${lst([...new Set(cite)])}<h3 style="font-size:13.5px">Il est cité par ${citePar.length} de tes articles</h3>${lst(citePar)}`; }
 function ouvrirCarte(){
   ouvrirVue("🕸️ Carte de ma bibliothèque");
@@ -1420,7 +1421,7 @@ let tempo; function sauver(){ try{ localStorage.setItem(KEY,JSON.stringify(L)); 
     const el=document.getElementById("ml-etat"); if(el) el.textContent=etat; },300); }
 const auj=()=>new Date().toISOString().slice(0,10);
 function titreDe(doi){ const f=FICHES[doi]; return f?f.titre:((L[doi]||{}).titre||doi); }
-function basculerWl(doi){ const e=L[doi]||{}; e.wishlist=!e.wishlist; e.titre=titreDe(doi); e.maj=new Date().toISOString(); L[doi]=e; sauver(); majBoutons(); if(pageOuverte()) liste(true); }
+function basculerWl(doi,titre){ const e=L[doi]||{}; e.wishlist=!e.wishlist; e.titre=FICHES[doi]?titreDe(doi):(titre||titreDe(doi)); e.maj=new Date().toISOString(); L[doi]=e; sauver(); majBoutons(); if(pageOuverte()) liste(true); }
 function basculerLu(doi){ const e=L[doi]||{}; e.lu=!e.lu; e.date=e.lu?auj():""; e.titre=titreDe(doi); e.maj=new Date().toISOString(); L[doi]=e; sauver(); majBoutons(); if(pageOuverte()) liste(true); }
 const $f=()=>document.getElementById("ml-fond"), $b=()=>document.getElementById("ml-boite");
 function fermerSans(){ $f().classList.remove("ouvert"); }
@@ -1446,7 +1447,8 @@ function fermerPage(){ document.getElementById("mlp").classList.remove("ouvert")
 function liste(garderPlace){ const boite=document.getElementById("mlp-liste"), haut=garderPlace?boite.scrollTop:0;
   const fs=Object.values(FICHES), de=f=>L[f.doi.toLowerCase()]||{};
   const nLu=fs.filter(f=>de(f).lu).length, pc=fs.length?Math.round(100*nLu/fs.length):0;
-  const n={wishlist:fs.filter(f=>de(f).wishlist).length,a_lire:fs.length-nLu,lus:nLu,notes:fs.filter(f=>de(f).notes).length,tous:fs.length};
+  const hors=Object.entries(L).filter(([k,e])=>e.wishlist&&!FICHES[k]&&k.startsWith("10."));
+  const n={wishlist:fs.filter(f=>de(f).wishlist).length+hors.length,a_lire:fs.length-nLu,lus:nLu,notes:fs.filter(f=>de(f).notes).length,tous:fs.length};
   const mots=chercheML.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").split(/\s+/).filter(Boolean);
   const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
   let vis=fs.filter(f=>{ const e=de(f); return filtre==="tous"||(filtre==="lus"?e.lu:filtre==="notes"?!!e.notes:filtre==="wishlist"?!!e.wishlist:!e.lu); })
@@ -1470,19 +1472,22 @@ function liste(garderPlace){ const boite=document.getElementById("mlp-liste"), h
   const cartes=vus.map(f=>{ const e=de(f); let h=carteFiche([])(f);
     const suivi=(e.lu||e.wishlist||e.notes)?`<div class="mlp-suivi">${e.lu?`✓ Lu${e.date?" le "+esc(new Date(e.date).toLocaleDateString("fr-FR")):""}`:""}${e.wishlist?(e.lu?" · ":"")+"★ dans ta wishlist":""}${e.notes?`<div class="n"><b>Mes 3 lignes :</b>\n${esc(e.notes)}</div>`:""}</div>`:"";
     const i=h.indexOf('<div class="actions">'); return i<0?h:h.slice(0,i)+suivi+h.slice(i); }).join("");
-  boite.innerHTML=vis.length?`<div class="info" style="margin:0 0 8px">${vis.length} article(s) · ${d0+1} à ${d0+vus.length}</div>`+pages+cartes+pages
+  const horsVis=filtre==="wishlist"?hors.filter(([k,e])=>!mots.length||mots.every(m=>norm((e.titre||"")+" "+k).includes(m))):[];
+  const horsH=horsVis.length?`<h3 style="margin:18px 0 8px">Pas encore dans ta bibliothèque (${horsVis.length})</h3><p class="info" style="margin:0 0 8px">Repérés dans les graphiques, l'explorateur ou les références. Pour les lire, ajoute-les à Zotero (DOI) ou dépose le PDF dans articles/_nouveaux.</p>`
+    +horsVis.map(([k,e])=>`<div class="carte"><h3>${esc(e.titre||k)}</h3><div class="meta"><span class="tag">Hors bibliothèque</span></div><div class="actions"><a href="https://doi.org/${esc(k)}" target="_blank">🔗 DOI</a><button data-wl="${esc(k)}">★ Wishlist</button></div></div>`).join(""):"";
+  boite.innerHTML=(vis.length||horsH)?(vis.length?`<div class="info" style="margin:0 0 8px">${vis.length} article(s) · ${d0+1} à ${d0+vus.length}</div>`+pages+cartes+pages:"")+horsH
     :`<p class="vide">${mots.length?"Aucun article ne correspond à ta recherche. Efface-la ou choisis « Tous ».":{wishlist:"Ta wishlist est vide. Clique « ☆ Wishlist » sur un article (ou touche 2 dans Zotero) pour l'y mettre.",lus:"Aucun article marqué lu pour l'instant.",notes:"Tu n'as encore écrit aucune « 3 lignes ».",a_lire:"Bravo, tout est lu !",tous:"Aucun article."}[filtre]||"Rien ici."}</p>`;
   if(typeof bind==="function") bind(); majBoutons(); boite.scrollTop=haut; ouvrirPage(); }
 function majBoutons(){ document.querySelectorAll("[data-wl]").forEach(b=>{ const e=L[b.dataset.wl]||{}; b.textContent=e.wishlist?"★ Wishlist":"☆ Wishlist"; b.classList.toggle("ml-wl",!!e.wishlist); b.setAttribute("aria-pressed",!!e.wishlist); });
   document.querySelectorAll("[data-lu]").forEach(b=>{ const e=L[b.dataset.lu]||{}; b.textContent=e.lu?"✓ Lu":"Marquer comme lu"; b.classList.toggle("ml-lu",!!e.lu); b.setAttribute("aria-pressed",!!e.lu); });
   document.querySelectorAll("[data-notes]").forEach(b=>{ const e=L[b.dataset.notes]||{}; b.textContent=e.notes?"✎ Mes 3 lignes ✓":"✎ Mes 3 lignes"; }); }
 // boutons sur chaque carte de résultat et dans les fiches (là où il y a un DOI)
-const obs=new MutationObserver(()=>{ document.querySelectorAll(".actions").forEach(act=>{ if(act.querySelector("[data-lu]")) return;
+const obs=new MutationObserver(()=>{ if(document.querySelector("[data-wl]:not([aria-pressed])")) majBoutons(); document.querySelectorAll(".actions").forEach(act=>{ if(act.querySelector("[data-lu]")) return;
   const doi=[...act.querySelectorAll('a[href^="https://doi.org/"]')].map(a=>decodeURIComponent(a.getAttribute("href").slice(16)).toLowerCase())[0];
   if(doi&&FICHES[doi]){ act.insertAdjacentHTML("beforeend",`<span class="suivi">Mon suivi :</span><button data-lu="${esc(doi)}">Marquer comme lu</button><button data-wl="${esc(doi)}">☆ Wishlist</button><button data-notes="${esc(doi)}">✎ Mes 3 lignes</button>`); majBoutons(); } }); });
 obs.observe(document.body,{childList:true,subtree:true});
 document.addEventListener("click",e=>{
-  const wl=e.target.closest("[data-wl]"); if(wl){ e.preventDefault(); e.stopPropagation(); basculerWl(wl.dataset.wl); return; }
+  const wl=e.target.closest("[data-wl]"); if(wl){ e.preventDefault(); e.stopPropagation(); basculerWl(wl.dataset.wl,wl.dataset.wlt); if(!document.getElementById("mlp").classList.contains("ouvert")) toast((L[wl.dataset.wl]||{}).wishlist?"★ Ajouté à ta wishlist":"Retiré de ta wishlist"); return; }
   const lu=e.target.closest("[data-lu]"); if(lu){ e.preventDefault(); e.stopPropagation(); basculerLu(lu.dataset.lu); return; }
   const n=e.target.closest("[data-notes]"); if(n){ e.preventDefault(); e.stopPropagation(); notes(n.dataset.notes); return; }
   const fl=e.target.closest("[data-mlf]"); if(fl){ filtre=fl.dataset.mlf; pageML=1; liste(); return; }
