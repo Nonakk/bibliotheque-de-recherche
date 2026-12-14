@@ -68,6 +68,10 @@ simplement, une question à la fois. Il n'a pas besoin de savoir coder : fais le
   - Puissance (réglages `puissance`).
 - **Après `synthese_excel.py`, relance toujours `construire_recherche.py`** : l'onglet « 📋 Tableaux » de la bibliothèque
   relit le classeur à chaque construction.
+- Dans la bibliothèque, ce classeur est présenté en rubriques simples : Vue d'ensemble, Ce que disent les études
+  (cartes avec niveau de preuve et filtres), Mes hypothèses, Les échelles, Combien de participants ?, et Tableaux
+  complets (feuilles brutes). Les rubriques lisent les feuilles par le nom de leurs colonnes : garde les mêmes
+  en-têtes, et réutilise les thèmes (`bloc`) existants plutôt que d'en créer de nouveaux.
 - Échelles : n'inscris une référence qu'après l'avoir confirmée dans Crossref, et n'inscris items et fidélité que s'ils
   viennent d'un article lu ; sinon « à rechercher ».
 - Échelles d'un article : relève-les étude par étude dans `data/echelles_articles.json`. Les champs sont : article, étude,
