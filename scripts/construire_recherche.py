@@ -4,6 +4,7 @@ qui cherche dans les fiches de lecture ET dans le texte intégral de tous les PD
 Usage : py scripts/construire_recherche.py
 """
 import html
+import datetime as dt
 import json
 import pathlib
 import re
@@ -149,6 +150,19 @@ try:
 except Exception as e:
     print("Citations de la veille indisponibles :", e)
     VC = {}
+# Date d'ajout à la bibliothèque (tri « Ajoutés le plus récemment ») : Zotero, sinon file d'ajout, sinon date du PDF
+ajout_zotero = dict(_requete_zotero("SELECT key, dateAdded FROM items"))
+try:
+    _file_aj = json.loads((DATA / "a_ajouter.json").read_text(encoding="utf-8"))
+except Exception:
+    _file_aj = {}
+for x in fiches + articles:
+    cle_x = x.get("cle") or x.get("doi") or ""
+    d = ajout_zotero.get(x.get("zotero") or "") or (_file_aj.get(cle_x) or {}).get("ajoute_le") or ""
+    if not d and x.get("pdf"):
+        p = RACINE / urllib.parse.unquote(x["pdf"])
+        d = dt.datetime.fromtimestamp(p.stat().st_ctime).strftime("%Y-%m-%d %H:%M:%S") if p.exists() else ""
+    x["ajoute"] = str(d)[:19]
 donnees = json.dumps({"fiches": fiches, "articles": articles, "passages": passages, "B": B, "V": V, "VC": VC, "T": tableaux(), "P": PROFIL}, ensure_ascii=False)
 minisearch = (RACINE / "scripts" / "vendor" / "minisearch.min.js").read_text(encoding="utf-8")
 gabarit = (RACINE / "scripts" / "recherche_gabarit.html").read_text(encoding="utf-8")

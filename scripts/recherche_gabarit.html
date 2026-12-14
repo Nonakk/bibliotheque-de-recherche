@@ -218,15 +218,15 @@ function lancer(){ majFiltres(); document.body.classList.toggle("en-recherche",!
 // Accueil : tous les articles de la bibliothèque (fiches d'abord, des mieux notées aux moins notées, puis les PDF sans fiche)
 // 20 articles par page, avec un choix de tri (gardé dans le navigateur)
 const parPage=()=>Math.max(5,+((window.REG||{}).parPage)||20);
-const TRIS={note:"Les mieux notés d'abord",cites:"Les plus cités dans le monde d'abord",recent:"Les plus récents d'abord",ancien:"Les plus anciens d'abord",auteur:"Auteur (A → Z)",titre:"Titre (A → Z)",theme:"Thème (A → Z)",fiche:"Avec fiche d'abord",sansfiche:"Sans fiche d'abord"};
+const TRIS={ajout:"Ajoutés le plus récemment",note:"Les mieux notés d'abord",cites:"Les plus cités dans le monde d'abord",recent:"Les plus récents d'abord",ancien:"Les plus anciens d'abord",auteur:"Auteur (A → Z)",titre:"Titre (A → Z)",theme:"Thème (A → Z)",fiche:"Avec fiche d'abord",sansfiche:"Sans fiche d'abord"};
 let triAcc="note", pageAcc=1, sigAcc=null; try{ const t=localStorage.getItem("accueil_tri"); if(TRIS[t]) triAcc=t; }catch(e){}
 function accueilTous(){
-  const el=[...D.fiches.filter(f=>okFiltres(f.theme,f.etoiles,f.design,true)).map(f=>({k:"f",x:f,et:f.etoiles,an:+f.annee||0,au:f.titre,ti:f.titre.replace(/^.*?\)\s*[—-]\s*/,""),th:f.theme||""})),
-    ...D.articles.filter(a=>!a.fiche&&okFiltres(a.theme,undefined,undefined,a.fondateur)).map(a=>({k:"a",x:a,et:0,an:+a.annee||0,au:a.auteur||a.titre,ti:a.titre,th:a.theme||""}))];
+  const el=[...D.fiches.filter(f=>okFiltres(f.theme,f.etoiles,f.design,true)).map(f=>({k:"f",x:f,et:f.etoiles,an:+f.annee||0,au:f.titre,ti:f.titre.replace(/^.*?\)\s*[—-]\s*/,""),th:f.theme||"",aj:f.ajoute||""})),
+    ...D.articles.filter(a=>!a.fiche&&okFiltres(a.theme,undefined,undefined,a.fondateur)).map(a=>({k:"a",x:a,et:0,an:+a.annee||0,au:a.auteur||a.titre,ti:a.titre,th:a.theme||"",aj:a.ajoute||""}))];
   if(!el.length) return `<div class="vide">Aucun article avec ces filtres. Clique « ⚙ Filtres » puis « Tout effacer ».</div>`;
   const c=(a,b)=>a.localeCompare(b,"fr",{sensitivity:"base"}), parNote=(a,b)=>b.et-a.et||b.an-a.an||c(a.ti,b.ti);
   el.forEach(e=>e.ci=citesDe(e.x.doi)??-1);
-  const f={note:parNote,cites:(a,b)=>b.ci-a.ci||parNote(a,b),recent:(a,b)=>b.an-a.an||parNote(a,b),ancien:(a,b)=>(a.an||9999)-(b.an||9999)||parNote(a,b),
+  const f={ajout:(a,b)=>b.aj.localeCompare(a.aj)||parNote(a,b),note:parNote,cites:(a,b)=>b.ci-a.ci||parNote(a,b),recent:(a,b)=>b.an-a.an||parNote(a,b),ancien:(a,b)=>(a.an||9999)-(b.an||9999)||parNote(a,b),
     auteur:(a,b)=>c(a.au,b.au),titre:(a,b)=>c(a.ti,b.ti),theme:(a,b)=>c(a.th||"~",b.th||"~")||parNote(a,b),
     fiche:(a,b)=>(a.k==="f"?0:1)-(b.k==="f"?0:1)||parNote(a,b),sansfiche:(a,b)=>(a.k==="a"?0:1)-(b.k==="a"?0:1)||parNote(a,b)}[triAcc];
   el.sort(f);
@@ -1465,7 +1465,7 @@ function notes(doi){ const e=L[doi]||{}; $b().innerHTML=`<h2>✎ Mes 3 lignes</h
 let filtre="a_lire", chercheML="", triML="note", pageML=1;
 try{ const x=localStorage.getItem("ml_tri"); if(x) triML=x; }catch(e){}
 const pageOuverte=()=>document.getElementById("mlp").classList.contains("ouvert");
-const TRIS_ML={note:"Les mieux notés d'abord",lu:"Lus récemment d'abord",cites:"Les plus cités dans le monde",recent:"Les plus récents d'abord",titre:"Titre (A → Z)",theme:"Thème (A → Z)"};
+const TRIS_ML={ajout:"Ajoutés le plus récemment",note:"Les mieux notés d'abord",lu:"Lus récemment d'abord",cites:"Les plus cités dans le monde",recent:"Les plus récents d'abord",titre:"Titre (A → Z)",theme:"Thème (A → Z)"};
 function ouvrirPage(){ document.getElementById("mlp").classList.add("ouvert"); document.body.classList.add("mlp-ouvert"); document.body.style.overflow="hidden";
   document.querySelectorAll("#nav-vues button").forEach(b=>b.classList.toggle("on",b.id==="ml-nav")); }
 function fermerPage(){ document.getElementById("mlp").classList.remove("ouvert"); document.body.classList.remove("mlp-ouvert"); document.body.style.overflow="";
@@ -1482,7 +1482,7 @@ function liste(garderPlace){ const boite=document.getElementById("mlp-liste"), h
   const c=(a,b)=>String(a).localeCompare(String(b),"fr",{sensitivity:"base"}), parNote=(a,b)=>(b.etoiles||0)-(a.etoiles||0)||(+b.annee||0)-(+a.annee||0)||c(a.titre,b.titre);
   const cit=f=>{ const v=typeof citesDe==="function"?citesDe(f.doi):null; return v==null?-1:v; };
   vis.sort({note:parNote,lu:(a,b)=>c(de(b).date||"",de(a).date||"")||parNote(a,b),cites:(a,b)=>cit(b)-cit(a)||parNote(a,b),
-    recent:(a,b)=>(+b.annee||0)-(+a.annee||0)||parNote(a,b),titre:(a,b)=>c(a.titre.replace(/^.*?\)\s*[—-]\s*/,""),b.titre.replace(/^.*?\)\s*[—-]\s*/,"")),theme:(a,b)=>c(a.theme||"~",b.theme||"~")||parNote(a,b)}[triML]||parNote);
+    ajout:(a,b)=>String(b.ajoute||"").localeCompare(String(a.ajoute||""))||parNote(a,b),recent:(a,b)=>(+b.annee||0)-(+a.annee||0)||parNote(a,b),titre:(a,b)=>c(a.titre.replace(/^.*?\)\s*[—-]\s*/,""),b.titre.replace(/^.*?\)\s*[—-]\s*/,"")),theme:(a,b)=>c(a.theme||"~",b.theme||"~")||parNote(a,b)}[triML]||parNote);
   const PP=Math.max(5,+((window.REG||{}).parPage)||20), nbP=Math.max(1,Math.ceil(vis.length/PP)); pageML=Math.min(Math.max(1,pageML),nbP);
   const d0=(pageML-1)*PP, vus=vis.slice(d0,d0+PP);
   const pages=nbP>1?`<nav class="pagination" aria-label="Pages">`+(pageML>1?`<button data-mlpg="${pageML-1}">← Précédente</button>`:"")
