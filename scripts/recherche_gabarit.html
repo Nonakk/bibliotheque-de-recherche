@@ -1386,6 +1386,7 @@ charger(); setInterval(()=>{ if(!document.hidden) charger(); },120000);
 /* Mes lectures : une vraie page (comme la Veille), avec les cartes de l'accueil */
 #mlp{position:fixed;inset:0;z-index:39;background:var(--bg);display:none;flex-direction:column}
 #mlp.ouvert{display:flex}
+#tiroir.ouvert{z-index:35} /* au-dessus des vues Graphiques et Explorer (30), sous la liseuse (40) */
 body.mlp-ouvert #tiroir{z-index:42}
 #mlp-tete{background:var(--carte);border-bottom:1px solid var(--ligne);padding:12px 16px}
 #mlp-tete h2{margin:0;font-size:19px;flex:1}
