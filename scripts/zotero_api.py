@@ -93,6 +93,12 @@ for f in (SORTIES / "fiches").glob("*.md"):
     m = re.search(r"https://doi\.org/(10\.\S+?)(?:[\s)*]|$)", t)
     if m:
         fiches[nettoyer_doi(m.group(1))] = t
+# Fiches sans DOI (rapports, littérature grise, chapitres) : clé du suivi (ex. « sansdoi:… »)
+_suivi = json.loads((DATA / "suivi_fiches.json").read_text(encoding="utf-8")) if (DATA / "suivi_fiches.json").exists() else {}
+for _k, _v in _suivi.items():
+    _f = SORTIES / "fiches" / str(_v.get("fiche") or "")
+    if not _k.startswith("10.") and _v.get("fiche") and _f.is_file():
+        fiches.setdefault(_k, _f.read_text(encoding="utf-8"))
 classement = lire_json("classement.json")
 corpus = lire_json("corpus.json")
 cl_doi = {nettoyer_doi(w.get("doi") or ""): classement.get(w["fichier"], {}) for w in corpus.values()}
@@ -117,10 +123,23 @@ def pdf_de(doi):
 
 # --- Ce qu'il y a dans Zotero ------------------------------------------------------------
 print("Lecture de la bibliotheque Zotero...")
-items = [i for i in tous("/items/top", {"includeTrashed": 0}) if i["data"].get("DOI")]
+tous_items = tous("/items/top", {"includeTrashed": 0})
+items = [i for i in tous_items if i["data"].get("DOI")]
 par_doi = {}
 for it in items:
     par_doi.setdefault(nettoyer_doi(it["data"]["DOI"]), []).append(it)
+# Documents sans DOI : reliés par la file d'ajout (clé Zotero notée) ou par leur titre exact (index des PDF)
+par_cle = {i["key"]: i for i in tous_items}
+_file = json.loads((DATA / "a_ajouter.json").read_text(encoding="utf-8")) if (DATA / "a_ajouter.json").exists() else {}
+par_titre = {}
+for it in tous_items:
+    par_titre.setdefault((it["data"].get("title") or "").strip().lower(), []).append(it)
+for _k in [k for k in fiches if not k.startswith("10.")]:
+    _z = (_file.get(_k) or {}).get("zotero_key")
+    if _z in par_cle:
+        par_doi[_k] = [par_cle[_z]]
+    elif (INDEX_PDF.get(_k) or {}).get("titre"):
+        par_doi[_k] = par_titre.get(INDEX_PDF[_k]["titre"].strip().lower(), [])
 
 cibles = sorted(set(fiches) | {d for d in cl_doi if d in par_doi})
 if SEUL:
