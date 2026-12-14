@@ -176,7 +176,7 @@ La page « ⚙️ Paramètres » (bouton dans la barre des vues) règle l'appare
   notice complète (Crossref + OpenAlex), PDF libre ou déposé vérifié dans `articles/_nouveaux/`, texte dans
   `data/textes_refs/`, file `data/a_ajouter.json`. La fiche est écrite par Claude : automatiquement si une commande
   `claude` connectée existe (`claude_cli` dans config.json), sinon quand le chercheur dit « fais les fiches en attente ».
-  Sans texte intégral, pas de fiche.
+  Sans texte intégral, pas de fiche. Documents sans DOI (rapports, littérature grise) : titre, auteurs, organisme et année lus dans le PDF (`infos_du_pdf`), ajout automatique. **Synchro des ajouts avec Zotero dans les deux sens** (`scripts/sync_ajouts_zotero.py`, lancée par le serveur toutes les 10 min et après chaque ajout) : ajout dans la bibliothèque → créé dans la collection de la thèse (`zotero_collection_key`) avec la même notice et le PDF lié (relié, jamais recréé, s'il existe déjà) ; document ajouté dans une collection de la thèse de Zotero après la mise en route (`data/sync_ajouts_etat.json`) → entre dans la file d'ajout avec la notice de Zotero et son PDF. Rien n'est jamais supprimé.
 - Chaque résultat de `data/synthese_preuves.json` peut avoir `titre_clair`, `interpretation`, `precisions` et `extrait`
   (citation mot pour mot) : `py scripts/verifier_preuves.py [--pages]` vérifie chaque extrait et chaque nombre dans le
   texte intégral (rien d'inventé) et trouve la page du PDF.

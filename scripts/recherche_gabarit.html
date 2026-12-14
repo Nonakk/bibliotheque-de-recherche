@@ -1718,7 +1718,11 @@ function lireFichier(f,cible){ if(!f||!/pdf$/i.test(f.type||f.name)) return toas
   r.onload=async()=>{ pdfDepose=String(r.result).split(",")[1]; nomPdf=f.name;
     if(cible){ const e=(await (await fetch("/api/ajout",{cache:"no-store"})).json())[cible]||{doi:cible}; await api({action:"ajouter",notice:Object.assign({},e,{doi:cible}),pdf:pdfDepose}); pdfDepose=null; toast("✓ PDF reçu : je reprends l'ajout"); return rendre(); }
     rendre('<p class="tbs-vide">Je lis le DOI du PDF…</p>');
-    try{ const res=await api({action:"pdf",pdf:pdfDepose}); notices=res.notices||[]; $("aj-res").innerHTML=notices.length?notices.map(carte).join(""):formSansDoi(res.debut); }
+    try{ const res=await api({action:"pdf",pdf:pdfDepose}); notices=res.notices||[]; $("aj-res").innerHTML=notices.length?notices.map(carte).join(""):formSansDoi(res.debut);
+      if(!notices.length&&res.auto&&res.auto.titre&&res.auto.auteurs.length){ const a=res.auto; // ajout automatique, sans rien demander
+        await api({action:"ajouter",notice:Object.assign({doi:""},a),pdf:pdfDepose}); pdfDepose=null; nomPdf=""; notices=[];
+        toast(`✓ Ajouté : ${a.titre.slice(0,70)} — ${a.auteurs.join(", ").slice(0,50)}${a.annee?" ("+a.annee+")":""}`); rendre(); }
+      else if(!notices.length&&res.auto){ $("sd-titre").value=res.auto.titre||$("sd-titre").value; $("sd-org").value=(res.auto.auteurs||[]).join(", "); if(res.auto.annee) $("sd-an").value=res.auto.annee; } }
     catch(e){ $("aj-res").innerHTML='<p class="tbs-vide">Lecture du PDF impossible.</p>'; } };
   r.readAsDataURL(f); }
 document.addEventListener("click",async e=>{ if(!$("aj-fond")||!$("aj-fond").classList.contains("ouvert")) return;

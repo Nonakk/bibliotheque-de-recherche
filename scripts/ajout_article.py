@@ -140,6 +140,93 @@ def doi_du_pdf(data):
     return nettoyer_doi(m.group(0)) if m else "", t[:400]
 
 
+def _sans_accent(s):
+    return "".join(c for c in unicodedata.normalize("NFD", s or "") if unicodedata.category(c) != "Mn").lower()
+
+
+ORGA_RE = re.compile(r"\b((?:Fondation|Association|Institut|Observatoire|Collectif|F[ée]d[ée]ration|Union|Centre|Agence|Haut Conseil|Conseil|Minist[èe]re|Direction)"
+                     r"(?: (?:de|des|du|d'|d’|la|le|les|pour|et|à|en|national|nationale|[A-ZÉÈÀ][\w'’\-]*)){1,7}"
+                     r"|Petits Fr[èe]res des Pauvres|Secours [Cc]atholique|Secours [Pp]opulaire|Cr[ée]doc|CREDOC|DREES|INSEE|Insee|Ifop|IFOP|"
+                     r"Croix-Rouge(?: fran[çc]aise)?|Emma[üu]s(?: [A-Z][\w]+)?|Restos du C[œo]eur|Unccas|UNCCAS|Monalisa|MONALISA|Fondation Abb[ée] Pierre)")
+AUTEURS_RE = re.compile(r"(?im)^\s*(?:auteur(?:e|s|es)?|r[ée]dig[ée]e? par|r[ée]dacteurs?(?: et r[ée]dactrices?)?|[ée]tude r[ée]alis[ée]e par|"
+                        r"coordination|sous la direction de|(?-i:Par))\s*[:\-–]?\s*((?:[A-ZÉÈ][\w'’\-.]+[ \-]?){2,}.{0,140})$")
+
+
+def _propre(s, n=200):
+    return re.sub(r"\s+", " ", s or "").strip(" -–:;,.")[:n]
+
+
+def infos_du_pdf(data):
+    """Notice d'un document sans DOI lue dans le PDF : titre (plus gros texte de la couverture), auteurs,
+    organisme (fondation, association, institut…) et année. Rien n'est inventé : ce qui n'est pas trouvé reste vide."""
+    import collections
+    import pymupdf
+    with pymupdf.open(stream=data, filetype="pdf") as d:
+        meta = d.metadata or {}
+        pages = [d[i].get_text() for i in range(min(4, d.page_count))]
+        fin = d[d.page_count - 1].get_text() if d.page_count > 4 else ""
+        titre = ""
+        for i in range(min(2, d.page_count)):  # couverture, sinon page suivante
+            lignes = []
+            for b in d[i].get_text("dict")["blocks"]:
+                for l in b.get("lines", []):
+                    txt = "".join(s["text"] for s in l["spans"]).strip()
+                    if len(re.sub(r"[^A-Za-zÀ-ÿ]", "", txt)) >= 3:
+                        lignes.append((round(max(s["size"] for s in l["spans"]), 1), l["bbox"][1], txt))
+            if not lignes:
+                continue
+            grand = max(t[0] for t in lignes)
+            hautes = sorted((t for t in lignes if t[0] >= grand - 0.6), key=lambda t: t[1])
+            titre = _propre(" ".join(t[2] for t in hautes))
+            # sous-titre éventuel : la taille juste en dessous, si elle suit directement le titre
+            autres = sorted({t[0] for t in lignes if t[0] < grand - 0.6 and t[0] >= 0.6 * grand}, reverse=True)
+            if autres and len(titre) < 40:
+                sous = [t for t in lignes if abs(t[0] - autres[0]) < 0.6 and t[1] > hautes[-1][1] and t[1] - hautes[-1][1] < 4 * grand]
+                if sous and len(" ".join(t[2] for t in sous)) < 160:
+                    titre = _propre(titre + " : " + " ".join(t[2] for t in sorted(sous, key=lambda t: t[1])))
+            if len(titre) >= 10:
+                break
+    if len(titre) < 10 and len(meta.get("title") or "") >= 10:
+        titre = _propre(meta["title"])
+    texte = "\n".join(pages)
+    orgas = collections.Counter(_propre(m.group(1), 70) for m in ORGA_RE.finditer(texte + "\n" + fin))
+    organisme = orgas.most_common(1)[0][0] if orgas else ""
+    auteurs = []
+    m = AUTEURS_RE.search(texte) or AUTEURS_RE.search(fin)
+    if m:
+        auteurs = [_propre(a, 60) for a in re.split(r",| et | and |;|/", m.group(1)) if len(_propre(a)) >= 4][:8]
+    a_meta = _propre(meta.get("author") or "", 80)
+    if not auteurs and a_meta and not re.search(r"(?i)microsoft|adobe|word|indesign|acrobat|user|admin|^\W*$", a_meta):
+        auteurs = [a_meta]
+    ans = collections.Counter(int(y) for y in re.findall(r"\b(20[0-3]\d|19[89]\d)\b", "\n".join(pages[:2])))
+    annee = ans.most_common(1)[0][0] if ans else None
+    if not annee and re.match(r"D:(\d{4})", meta.get("creationDate") or ""):
+        annee = int(meta["creationDate"][2:6])
+    return {"titre": titre, "auteurs": auteurs or ([organisme] if organisme else []), "organisme": organisme,
+            "editeur": organisme, "annee": annee, "type": "rapport"}
+
+
+def _proche(a, b):
+    ma, mb = set(re.findall(r"[a-z]{4,}", _sans_accent(a))), set(re.findall(r"[a-z]{4,}", _sans_accent(b)))
+    return bool(ma and mb) and len(ma & mb) / max(len(ma), len(mb)) >= 0.8
+
+
+def notice_du_pdf(data):
+    """DOI du PDF ; sinon titre lu dans le PDF, puis recherche Crossref (au cas où il aurait un DOI) ;
+    sinon notice « sans DOI » complète, prête à être ajoutée telle quelle."""
+    doi, debut = doi_du_pdf(data)
+    if doi:
+        return {"doi": doi, "debut": debut, "notices": chercher(doi)}
+    infos = infos_du_pdf(data)
+    if infos["titre"]:
+        try:
+            cand = [n for n in chercher(infos["titre"]) if _proche(n.get("titre", ""), infos["titre"])]
+            if cand:
+                return {"doi": cand[0]["doi"], "debut": debut, "notices": cand[:1]}
+        except Exception:
+            pass
+    return {"doi": "", "debut": debut, "notices": [], "auto": infos}
+
 # ---------- 2. Ajout ------------------------------------------------------------------------------
 def _sans_accent(s):
     return "".join(c for c in unicodedata.normalize("NFD", s or "") if unicodedata.category(c) != "Mn").lower()
@@ -175,7 +262,7 @@ def cle_sans_doi(titre):
 def ajouter(notice, pdf_b64=None):
     doi = nettoyer_doi(notice["doi"]) if notice.get("doi") else cle_sans_doi(notice["titre"])
     e = maj(doi, **{k: notice.get(k) for k in ("titre", "auteurs", "annee", "revue", "volume", "numero", "pages",
-                                                 "cites", "pdf_libre", "resume", "type", "editeur")},
+                                                 "cites", "pdf_libre", "resume", "type", "editeur", "organisme")},
             doi=doi, statut="recherche_pdf", message="Je cherche le PDF…",
             ajoute_le=dt.date.today().isoformat())
     data = base64.b64decode(pdf_b64) if pdf_b64 else None
@@ -217,6 +304,11 @@ def _traiter(doi, data=None):
         txt.write_text(f"[Ajouté depuis la bibliothèque le {dt.date.today().isoformat()}, doi:{doi}]\n" + texte, encoding="utf-8")
         maj(doi, statut="pret_pour_fiche", pdf=str(pdf.relative_to(RACINE)), texte=str(txt.relative_to(RACINE)),
             pages_pdf=pages, message="PDF et texte prêts : la fiche va être rédigée par Claude.")
+        try:  # tout de suite dans Zotero, avec la même notice
+            import sync_ajouts_zotero
+            sync_ajouts_zotero.vers_zotero()
+        except Exception:
+            pass
         lancer_claude(doi)
     except Exception as x:
         maj(doi, statut="erreur", message=f"Erreur : {x}")

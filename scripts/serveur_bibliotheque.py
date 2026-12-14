@@ -216,9 +216,7 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
                 return self._json(200, json.dumps(AJOUT.chercher(str(d["q"])[:500]), ensure_ascii=False))
             if a == "pdf":
                 import base64
-                doi, debut = AJOUT.doi_du_pdf(base64.b64decode(d["pdf"]))
-                res = AJOUT.chercher(doi) if doi else []
-                return self._json(200, json.dumps({"doi": doi, "debut": debut, "notices": res}, ensure_ascii=False))
+                return self._json(200, json.dumps(AJOUT.notice_du_pdf(base64.b64decode(d["pdf"])), ensure_ascii=False))
             if a == "ajouter":
                 no = d["notice"]
                 assert isinstance(no, dict) and (AJOUT.DOI_RE.fullmatch(str(no.get("doi", "")))
@@ -302,6 +300,16 @@ if __name__ == "__main__":
             print(msg)
         sys.exit(1)
     threading.Thread(target=surveiller, args=(serveur,), daemon=True).start()
+
+    def synchro_zotero():  # ajouts reliés à Zotero dans les deux sens (scripts/sync_ajouts_zotero.py), toutes les 10 min
+        while True:
+            try:
+                import sync_ajouts_zotero
+                sync_ajouts_zotero.synchroniser()
+            except Exception:
+                pass
+            time.sleep(600)
+    threading.Thread(target=synchro_zotero, daemon=True).start()
     if "--sans-navigateur" not in sys.argv:
         threading.Timer(0.6, lambda: webbrowser.open(URL)).start()
     serveur.serve_forever()
