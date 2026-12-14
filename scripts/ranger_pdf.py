@@ -97,6 +97,22 @@ for dossier, action in [(ART, "deplacer"), (RACINE / "articles_references", "dep
         for p in dossier.glob("*.pdf"):
             cands.append({"chemin": p, "action": action, "doi": doi_du_pdf(p), "origine": dossier.name})
 
+# Documents ajoutés depuis la bibliothèque (data/a_ajouter.json) : notice connue, y compris sans DOI (rapports)
+try:
+    _file = json.loads((DATA / "a_ajouter.json").read_text(encoding="utf-8"))
+except Exception:
+    _file = {}
+_par_pdf = {(RACINE / e["pdf"]).resolve(): (k, e) for k, e in _file.items() if e.get("pdf")}
+for c in cands:
+    k_e = _par_pdf.get(c["chemin"].resolve())
+    if k_e:
+        k, e = k_e
+        if not k.startswith("10."):
+            c["cle_index"] = k
+        c["doi"] = c.get("doi") or (k if k.startswith("10.") else None)
+        c["titre"], c["annee"] = e.get("titre"), e.get("annee")
+        c["auteur"] = ((e.get("auteurs") or [""])[0].split() or [None])[-1]
+
 # PDF stockés dans Zotero pour les collections du projet (copie)
 noms = "','".join(n.replace("'", "''") for n in COLLECTIONS)
 lignes = _requete_zotero(f"""
@@ -156,7 +172,7 @@ for cle, cs in groupes.items():
         plan.append((garde, garde["chemin"], [c for c in cs if c is not garde]))
         index[d or cle] = INDEX.get(d or cle, {})
         continue
-    theme = theme_doi.get(d) or next((c.get("theme_coll") for c in cs if c.get("theme_coll")), None) or "À classer"
+    theme = theme_doi.get(d) or theme_doi.get(cle) or next((c.get("theme_coll") for c in cs if c.get("theme_coll")), None) or "À classer"
     if "memoire collective" in sans_accent(garde.get("titre") or "") or "se souvenir ensemble" in sans_accent(garde.get("titre") or ""):
         theme = theme_doi.get(d) or "Mémoire collective"
     fond = bool(d and (d in fondateurs_listes or (garde.get("citations") or 0) >= SEUIL_CITATIONS))
@@ -206,6 +222,11 @@ if APPLIQUER:
     tmp_idx = f_idx.with_suffix(".tmp")  # écriture sûre : jamais de fichier à moitié écrit
     tmp_idx.write_text(json.dumps(ancien, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp_idx.replace(f_idx)
+    if _file:  # file d'ajout : nouvel emplacement des PDF rangés
+        for k, e in _file.items():
+            if k in ancien and ancien[k].get("chemin") and e.get("pdf") != ancien[k]["chemin"]:
+                e["pdf"] = ancien[k]["chemin"]
+        (DATA / "a_ajouter.json").write_text(json.dumps(_file, ensure_ascii=False, indent=1), encoding="utf-8")
     # copies orphelines dans les dossiers de thèmes : supprimées seulement si identiques (même taille) à un PDF indexé
     indexes = {(RACINE / e["chemin"]).resolve() for e in ancien.values() if e.get("chemin")}
     tailles = {p.stat().st_size for p in indexes if p.exists()}

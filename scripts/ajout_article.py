@@ -164,7 +164,7 @@ def infos_du_pdf(data):
     with pymupdf.open(stream=data, filetype="pdf") as d:
         meta = d.metadata or {}
         pages = [d[i].get_text() for i in range(min(4, d.page_count))]
-        fin = d[d.page_count - 1].get_text() if d.page_count > 4 else ""
+        fin = "\n".join(d[i].get_text() for i in range(max(4, d.page_count - 3), d.page_count))  # page de crédits
         titre = ""
         for i in range(min(2, d.page_count)):  # couverture, sinon page suivante
             lignes = []
@@ -191,15 +191,22 @@ def infos_du_pdf(data):
     texte = "\n".join(pages)
     orgas = collections.Counter(_propre(m.group(1), 70) for m in ORGA_RE.finditer(texte + "\n" + fin))
     organisme = orgas.most_common(1)[0][0] if orgas else ""
+    copy = re.search(r"©\s*(?:\d{4}\s*)?([^\n—–|]{3,80}?)\s*(?:[—–|-]\s*\w+\s*(\d{4})|\n|$)", fin + "\n" + texte)
+    if copy and len(_propre(copy.group(1))) >= 3:  # l'éditeur du document (« © Fondation de France — Janvier 2026 »)
+        organisme = _propre(copy.group(1), 80)
     auteurs = []
     m = AUTEURS_RE.search(texte) or AUTEURS_RE.search(fin)
     if m:
-        auteurs = [_propre(a, 60) for a in re.split(r",| et | and |;|/", m.group(1)) if len(_propre(a)) >= 4][:8]
+        bloc = m.group(1) + "".join(", " + x for x in re.findall(r"(?im)^\s*en collaboration avec\s+(.+)$", (fin + "\n" + texte)[m.start():][:600]))
+        bloc = re.sub(r"\([^)]*\)|\s[–—-]\s[^,;]*", "", bloc)  # « (direction…) » et « – Laboratoire » retirés
+        auteurs = list({_propre(a, 60).lower(): _propre(a, 60) for a in reversed(re.split(r",| et | and |;|/", bloc)) if len(_propre(a)) >= 4}.values())[::-1][:8]
     a_meta = _propre(meta.get("author") or "", 80)
     if not auteurs and a_meta and not re.search(r"(?i)microsoft|adobe|word|indesign|acrobat|user|admin|^\W*$", a_meta):
         auteurs = [a_meta]
     ans = collections.Counter(int(y) for y in re.findall(r"\b(20[0-3]\d|19[89]\d)\b", "\n".join(pages[:2])))
     annee = ans.most_common(1)[0][0] if ans else None
+    if copy and copy.group(2):
+        annee = int(copy.group(2))  # date de publication
     if not annee and re.match(r"D:(\d{4})", meta.get("creationDate") or ""):
         annee = int(meta["creationDate"][2:6])
     return {"titre": titre, "auteurs": auteurs or ([organisme] if organisme else []), "organisme": organisme,
