@@ -361,6 +361,18 @@ lancer();
 const $=id=>document.getElementById(id);
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
 const moteur=()=>LS.get("tr_moteur")||"gemini-3.5-flash-lite";
+const TRO_DEF={cible:"français",source:"auto",declencheur:"bouton",original:true,sens:true,anglais:true,taille:"normal",cache:true,glossaire:"",consigne:"",style:"fidele"};
+const tro=()=>{ try{ return Object.assign({},TRO_DEF,JSON.parse(LS.get("tr_opts")||"{}")); }catch(e){ return {...TRO_DEF}; } };
+window.TRO={lire:tro,ecrire:o=>LS.set("tr_opts",JSON.stringify(o)),moteur,cleDe:m=>cleDe(m),set:(k,v)=>LS.set(k,v),del:k=>LS.del(k)};
+function consigne(){ const o=tro(); let c=CONSIGNE.replaceAll("en français",`en ${o.cible}`).replace("Traduis en français",`Traduis en ${o.cible}`);
+  if(!o.sens) c=c.replace(/\n- Si le PASSAGE est un seul mot[^\n]*/,"").replace(" (et « Sens ici » si besoin)","");
+  if(!o.anglais) c=c.replace(/ Pour un concept clé, ajoute une fois le terme anglais entre pare[^.]*\./,"");
+  if(o.source!=="auto") c+=`\nLe PASSAGE est en ${o.source}.`;
+  if(o.style==="simple") c+="\nPrivilégie une traduction très simple et lisible, quitte à reformuler.";
+  if(o.style==="mot") c+="\nTraduis au plus près du texte, presque mot à mot.";
+  if(o.glossaire.trim()) c+="\nGLOSSAIRE À RESPECTER (terme = traduction imposée) :\n"+o.glossaire.trim();
+  if(o.consigne.trim()) c+="\nCONSIGNES PERSONNELLES : "+o.consigne.trim();
+  return c; }
 const cleDe=m=>LS.get(m.startsWith("gemini")?"tr_cle_gemini":"tr_cle_claude")||"";
 const CONSIGNE=`Tu es un traducteur expert en ${(D.P||{}).discipline||"recherche scientifique"}${(D.P||{}).sujet?" (sujet : "+D.P.sujet+")":""}. Tu aides un chercheur qui lit des articles scientifiques en langue étrangère.
 Traduis en ${(D.P||{}).langue||"français"} le PASSAGE, de façon fidèle, claire et naturelle.
@@ -380,14 +392,14 @@ async function appeler(m, cle, d){
   if(m.startsWith("gemini")){
     const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:"POST",
       headers:{"content-type":"application/json","x-goog-api-key":cle},
-      body:JSON.stringify({systemInstruction:{parts:[{text:CONSIGNE}]},contents:[{role:"user",parts:[{text:msg}]}]})});
+      body:JSON.stringify({systemInstruction:{parts:[{text:consigne()}]},contents:[{role:"user",parts:[{text:msg}]}]})});
     const j=await r.json().catch(()=>({})); if(!r.ok) throw {statut:r.status, detail:(j.error&&j.error.message)||""};
     return ((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
   }
   // Appel direct à l'API Messages d'Anthropic depuis une page locale (pas de SDK possible dans un fichier HTML seul)
   const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":cle,
       "anthropic-version":"2026-10-21","anthropic-dangerous-direct-browser-access":"true"},
-    body:JSON.stringify({model:m,max_tokens:4000,output_config:{effort:"low"},system:CONSIGNE,messages:[{role:"user",content:msg}]})});
+    body:JSON.stringify({model:m,max_tokens:4000,output_config:{effort:"low"},system:consigne(),messages:[{role:"user",content:msg}]})});
   const j=await r.json().catch(()=>({})); if(!r.ok) throw {statut:r.status, detail:(j.error&&j.error.message)||""};
   if(j.stop_reason==="refusal") throw {statut:"refus", detail:""};
   return (j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("").trim();
@@ -405,14 +417,15 @@ function placer(el, x, y){ el.style.display="block"; const w=el.offsetWidth,h=el
 async function traduire(){
   $("tr-menu").style.display="none"; const d=derniere; if(!d||!d.texte) return;
   const m=moteur(), cle=cleDe(m); const b=$("tr-bulle");
-  $("tr-src").textContent="« "+(d.texte.length>220?d.texte.slice(0,220)+"…":d.texte)+" »";
+  const O=tro(); $("tr-src").textContent=O.original?"« "+(d.texte.length>220?d.texte.slice(0,220)+"…":d.texte)+" »":"";
+  b.style.fontSize={petit:"13px",normal:"",grand:"17px"}[O.taille]||"";
   $("tr-info").textContent=m.replace("claude-","Claude ").replace("gemini-","Gemini ").replace(/-(\d)-(\d)/," $1.$2").replace("haiku","Haiku").replace("sonnet","Sonnet");
   placer(b,d.x,d.y);
   if(!cle){ $("tr-bulle").style.display="none"; ouvrirReglages(); toast("Colle ta clé Gemini une fois : elle reste enregistrée dans ce navigateur."); return; }
   const k="tr_cache:"+m+":"+d.texte+"|"+d.contexte.slice(0,200); const c=LS.get(k);
-  if(c){ $("tr-trad").textContent=c; return; }
+  if(c&&O.cache){ $("tr-trad").textContent=c; return; }
   $("tr-trad").innerHTML='<span class="tr-attente"></span>Traduction en cours…';
-  try{ const t=await appeler(m,cle,d); $("tr-trad").textContent=t||"(réponse vide)"; if(t) LS.set(k,t); placer(b,d.x,d.y); }
+  try{ const t=await appeler(m,cle,d); $("tr-trad").textContent=t||"(réponse vide)"; if(t&&O.cache) LS.set(k,t); placer(b,d.x,d.y); }
   catch(e){ $("tr-trad").textContent=messageErreur(e,m); }
 }
 document.addEventListener("contextmenu",e=>{
@@ -426,6 +439,8 @@ document.addEventListener("mouseup",e=>{ setTimeout(()=>{ const s=getSelection()
   let p=document.getElementById("tr-pop"); if(!p){ p=document.createElement("button"); p.id="tr-pop"; p.className="chip"; p.textContent="🌐 Traduire"; document.body.appendChild(p);
     p.addEventListener("mousedown",ev=>ev.preventDefault()); }
   if(!t||t.length>3000||e.button!==0||e.target.closest("input,textarea,button,#tr-menu,#tr-bulle,#tr-pop,#tr-reglages")){ p.style.display="none"; return; }
+  const dec=tro().declencheur; if(dec==="clicdroit"){ p.style.display="none"; return; }
+  if(dec==="auto"){ p.style.display="none"; derniere={...contexteDe(s),x:e.clientX,y:e.clientY}; return traduire(); }
   p.style.left=Math.min(e.clientX+8,innerWidth-120)+"px"; p.style.top=Math.min(e.clientY+14,innerHeight-40)+"px"; p.style.display="block";
   p.onclick=()=>{ derniere={...contexteDe(s),x:e.clientX,y:e.clientY}; p.style.display="none"; traduire(); }; },10); });
 document.addEventListener("mousedown",e=>{ const pp=document.getElementById("tr-pop"); if(pp&&!e.target.closest("#tr-pop")) pp.style.display="none"; if(!e.target.closest("#tr-menu")) $("tr-menu").style.display="none";
@@ -435,7 +450,8 @@ $("tr-go").onclick=traduire;
 $("tr-copier").onclick=()=>{ navigator.clipboard&&navigator.clipboard.writeText(derniere?derniere.texte:""); $("tr-menu").style.display="none"; };
 $("tr-cop2").onclick=()=>navigator.clipboard&&navigator.clipboard.writeText($("tr-trad").textContent);
 $("tr-ferme").onclick=()=>$("tr-bulle").style.display="none";
-function ouvrirReglages(){ $("tr-menu").style.display="none"; $("tr-moteur").value=moteur(); $("tr-cle").value=cleDe(moteur()); $("tr-etat").textContent=""; $("tr-reglages").style.display="flex"; }
+function ouvrirReglages(){ $("tr-menu").style.display="none"; const pn=document.getElementById("pr-nav");
+  if(pn){ pn.click(); return setTimeout(()=>{ const s=document.getElementById("pr-traducteur"); s&&s.scrollIntoView({block:"start"}); },120); } $("tr-moteur").value=moteur(); $("tr-cle").value=cleDe(moteur()); $("tr-etat").textContent=""; $("tr-reglages").style.display="flex"; }
 $("tr-regl").onclick=ouvrirReglages;
 $("tr-moteur").onchange=()=>{ $("tr-cle").value=cleDe($("tr-moteur").value); };
 $("tr-save").onclick=()=>{ const m=$("tr-moteur").value; LS.set("tr_moteur",m); const v=$("tr-cle").value.trim();
@@ -445,8 +461,18 @@ $("tr-test").onclick=async()=>{ $("tr-save").onclick(); const m=moteur(); $("tr-
   try{ const t=await appeler(m,cleDe(m),{texte:"belonging",contexte:"A sense of belonging to the group reduced loneliness.",titre:"Test"}); $("tr-etat").textContent="✅ Ça marche : « belonging » → "+t.split("\n")[0]; }
   catch(e){ $("tr-etat").textContent="❌ "+messageErreur(e,m); } };
 $("tr-fermer-regl").onclick=()=>$("tr-reglages").style.display="none";
+document.addEventListener("change",e=>{ const k=e.target.dataset&&e.target.dataset.tro; if(k){ const o=tro(); o[k]=e.target.value; TRO.ecrire(o); toast("✓ Enregistré"); }
+  if(e.target.id==="tro-moteur"){ LS.set("tr_moteur",e.target.value); $("tro-cle").value=cleDe(e.target.value); toast("✓ Service changé"); } });
+document.addEventListener("click",async e=>{ const t=e.target, i=t.closest&&t.closest("[data-tro-int]");
+  if(i){ const o=tro(), k=i.dataset.troInt; o[k]=!o[k]; TRO.ecrire(o); i.setAttribute("aria-checked",o[k]); return toast("✓ Enregistré"); }
+  if(t.id==="tro-save"){ const m=moteur(), v=$("tro-cle").value.trim(); if(v){ LS.set(m.startsWith("gemini")?"tr_cle_gemini":"tr_cle_claude",v); toast("✓ Clé enregistrée"); } }
+  if(t.id==="tro-oubli"){ LS.del(moteur().startsWith("gemini")?"tr_cle_gemini":"tr_cle_claude"); $("tro-cle").value=""; toast("Clé oubliée"); }
+  if(t.id==="tro-vider"){ let n=0; Object.keys(localStorage).filter(k=>k.startsWith("tr_cache:")).forEach(k=>{ localStorage.removeItem(k); n++; }); toast(`✓ ${n} traduction(s) effacée(s)`); }
+  if(t.id==="tro-test"){ const m=moteur(); $("tro-etat").textContent="Test en cours…";
+    try{ const r=await appeler(m,cleDe(m),{texte:"belonging",contexte:"A sense of belonging to the group reduced loneliness.",titre:"Test"}); $("tro-etat").textContent="✅ Ça marche : « belonging » → "+r.split("\n")[0]; }
+    catch(x){ $("tro-etat").textContent="❌ "+messageErreur(x,m); } } });
 // Bouton d'accès aux réglages dans l'en-tête
-const s=document.getElementById("stats"); if(s){ const a=document.createElement("button"); a.className="chip"; a.style.marginLeft="8px"; a.textContent="🌐 Traducteur"; a.onclick=ouvrirReglages; s.after(a); }
+/* réglages du traducteur : onglet « 🌐 Traducteur » des Paramètres */
 })();
 </script>
 <!-- ===================== Références, Carte de ma bibliothèque, Explorer ===================== -->
@@ -1708,8 +1734,8 @@ document.addEventListener("dragleave",e=>{ const z=e.target.closest&&e.target.cl
 document.addEventListener("drop",e=>{ const z=e.target.closest&&e.target.closest("#aj-depot"); if(z){ e.preventDefault(); z.classList.remove("survol"); lireFichier(e.dataTransfer.files[0],""); } });
 function ouvrir(){ $("aj-fond").classList.add("ouvert"); rendre(); setTimeout(()=>$("aj-q")&&$("aj-q").focus(),50); }
 window.ouvrirAjout=ouvrir;
-const nav=()=>{ const n=document.getElementById("nav-vues"); if(!n) return setTimeout(nav,200);
-  if(!n.querySelector("#aj-nav")){ const b=document.createElement("button"); b.id="aj-nav"; b.textContent="➕ Ajouter un article"; n.appendChild(b); }
+const nav=()=>{ const n=document.getElementById("pr-nav"); if(!n) return setTimeout(nav,200);
+  if(!document.getElementById("aj-nav")){ n.insertAdjacentHTML("afterend",'<button id="aj-nav" type="button" title="Ajouter un article à la bibliothèque" aria-label="Ajouter un article">➕<span> Ajouter un article</span></button>'); }
   document.getElementById("aj-nav").onclick=e=>{ e.stopPropagation(); ouvrir(); }; };
 nav();
 })();
@@ -2239,6 +2265,11 @@ html[data-theme="contraste"] .tag{outline:1px solid currentColor}
 header .centre{position:relative}
 #pr-nav{position:absolute;top:0;right:0;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--ligne);background:var(--carte);color:var(--texte);border-radius:999px;padding:6px 13px;font:600 13.5px/1.2 inherit;cursor:pointer;box-shadow:var(--ombre-1);transition:background .15s,transform .3s}
 #pr-nav:hover{background:var(--survol)}
+.tro{display:grid;gap:10px;width:100%}.tro label{display:grid;gap:4px;font-size:13.5px}.tro label.tro-l{display:flex;align-items:center;gap:8px}
+.tro textarea{width:100%;font:inherit}.tro-b{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#aj-nav{position:absolute;top:0;right:150px;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--ligne);background:var(--carte);color:var(--texte);border-radius:999px;padding:6px 13px;font:600 13.5px/1.2 inherit;cursor:pointer;box-shadow:var(--ombre-1)}
+#aj-nav:hover{background:var(--survol)}body.compact #aj-nav{padding:4px 10px}
+@media (max-width:600px){#aj-nav span{display:none}#aj-nav{right:52px;padding:6px 9px}}
 #pr-nav:hover{transform:rotate(0)}#pr-nav:active{transform:scale(.96)}
 header h1{padding-right:150px}
 body.compact #pr-nav{padding:4px 10px}
@@ -2298,6 +2329,8 @@ const SECTIONS=[
   ["_lc_nuit","Mode nuit","Pages en couleurs inversées, pour lire le soir.","intls"],
   ["_lc_panneau","Panneau latéral ouvert","Annotations, notes, sommaire et recherche visibles dès l'ouverture.","intls"],
   ["_oubli","Oublier les pages et zooms mémorisés","Chaque PDF se rouvrira au début, au zoom par défaut.","action"]]},
+ {id:"traducteur",ic:"🌐",t:"Traducteur",p:"Surligne un passage (fiche, PDF, résumé) pour le traduire. Mêmes réglages que le module Translate for Zotero, plus quelques idées pour la thèse.",l:[
+  ["_trad","Service et réglages","Le service de traduction, les langues, quand traduire, l'affichage, ton glossaire.","trad"]]},
  {id:"confort",ic:"✨",t:"Confort",p:"Mouvement et accessibilité.",l:[
   ["anim","Animations","Apparition douce des cartes et transitions. À couper si le mouvement gêne.","int"]]},
  {id:"sauvegarde",ic:"💾",t:"Mes réglages",p:"Les réglages sont gardés dans ce navigateur. Pour les retrouver sur un autre ordinateur, exporte-les puis importe-les là-bas.",l:[
@@ -2323,11 +2356,31 @@ function controle([cle,lab,aide,type,opt]){ const v=R[cle];
       +`<label class="pr-sw perso ${connu?"":"on"}" title="Couleur au choix"><input type="color" value="${esc(R.accent)}" data-pr-couleur="accent" aria-label="Couleur au choix"></label>`; }
   if(type==="zcoul"){ const c=lsJ("lc_couleur","#ffd400"); return ZCOUL.map(([h,n])=>`<button type="button" class="pr-sw ${c===h?"on":""}" style="background:${h}" title="${n}" aria-label="${n}" aria-pressed="${c===h}" data-pr-lsv="lc_couleur" data-v="${h}"></button>`).join(""); }
   if(type==="apercu") return "";
+  if(type==="trad"&&window.TRO){ const T=window.TRO, o=T.lire(), m=T.moteur();
+    const sel=(k,ops)=>`<select class="pr-txt" data-tro="${k}">${ops.map(([v,x])=>`<option value="${esc(v)}" ${String(o[k])===v?"selected":""}>${esc(x)}</option>`).join("")}</select>`;
+    const sw=(k,x)=>`<label class="tro-l"><button type="button" class="pr-int" role="switch" aria-checked="${!!o[k]}" data-tro-int="${k}"></button> ${esc(x)}</label>`;
+    const L=["français","anglais","espagnol","allemand","italien","portugais","néerlandais"];
+    return `<div class="tro">
+     <label>Service de traduction <select class="pr-txt" id="tro-moteur"><option value="gemini-3.5-flash-lite" ${m.startsWith("gemini")?"selected":""}>Gemini 3.5 Flash-Lite — gratuit (clé Google AI Studio)</option><option value="claude-haiku-5-5" ${m==="claude-haiku-5-5"?"selected":""}>Claude Haiku 5.5 — payant, environ 1 à 2 $ par mois</option><option value="claude-sonnet-5-5" ${m==="claude-sonnet-5-5"?"selected":""}>Claude Sonnet 5.5 — payant, plus fin</option></select></label>
+     <label>Clé de l'API (reste dans ce navigateur) <input class="pr-txt" id="tro-cle" type="password" autocomplete="off" value="${esc(T.cleDe(m))}" placeholder="Colle ta clé ici"></label>
+     <div class="tro-b"><button type="button" class="pr-btn" id="tro-save">Enregistrer la clé</button><button type="button" class="pr-btn" id="tro-test">Tester</button><button type="button" class="pr-btn" id="tro-oubli">Oublier la clé</button><span id="tro-etat"></span></div>
+     <label>Langue d'origine ${sel("source",[["auto","Détection automatique"],...L.map(x=>[x,x])])}</label>
+     <label>Traduire vers ${sel("cible",L.map(x=>[x,x]))}</label>
+     <label>Quand traduire ${sel("declencheur",[["bouton","Petit bouton « 🌐 Traduire » après la sélection"],["auto","Tout de suite, dès que je sélectionne"],["clicdroit","Seulement par clic droit"]])}</label>
+     <label>Style ${sel("style",[["fidele","Fidèle et naturel"],["simple","Très simple, reformulé"],["mot","Au plus près du texte"]])}</label>
+     <label>Taille du texte de la bulle ${sel("taille",[["petit","Petit"],["normal","Normal"],["grand","Grand"]])}</label>
+     ${sw("original","Afficher le passage d'origine au-dessus de la traduction")}
+     ${sw("sens","Pour un mot seul, expliquer son sens dans la phrase (« Sens ici »)")}
+     ${sw("anglais","Garder le terme anglais entre parenthèses pour les concepts clés")}
+     ${sw("cache","Garder les traductions déjà faites (plus rapide, gratuit)")}
+     <label>Mon glossaire (une ligne par terme : <i>belonging = appartenance</i>) <textarea class="pr-txt" rows="4" data-tro="glossaire" placeholder="loneliness = solitude&#10;perceived emotional synchrony = synchronie émotionnelle perçue">${esc(o.glossaire)}</textarea></label>
+     <label>Consignes en plus pour l'IA (facultatif) <textarea class="pr-txt" rows="2" data-tro="consigne" placeholder="Ex. : tutoie-moi, ajoute un exemple…">${esc(o.consigne)}</textarea></label>
+     <div class="tro-b"><button type="button" class="pr-btn" id="tro-vider">Vider les traductions gardées</button></div></div>`; }
   if(type==="action") return {_export:`<button type="button" class="pr-btn" data-pr-act="export">⬇ Exporter</button>`,_import:`<button type="button" class="pr-btn" data-pr-act="import">⬆ Importer…</button><input type="file" id="pr-fichier" accept=".json,application/json" hidden>`,
     _raz:`<button type="button" class="pr-btn danger" data-pr-act="raz">↺ Remettre par défaut</button>`,_oubli:`<button type="button" class="pr-btn" data-pr-act="oubli">Oublier</button>`}[cle]||""; return ""; }
 function rendre(){ const liste=document.getElementById("pr-liste"), haut=document.getElementById("pr-defile").scrollTop;
   liste.innerHTML=SECTIONS.map(s=>`<section class="pr-sec" id="pr-${s.id}"><h3>${s.ic} ${s.t}</h3><p>${s.p}</p>${s.l.map(l=>l[3]==="apercu"?`<div class="pr-l pr-plein" data-cherche="${esc((l[1]+" "+l[2]).toLowerCase())}" style="display:block">${apercu()}</div>`
-    :`<div class="pr-l${l[3]==="themes"||(l[3]==="seg"&&l[4].length>4)?" pr-pile":""}" data-cherche="${esc((s.t+" "+l[1]+" "+l[2]).toLowerCase())}"><div><div class="lab">${esc(l[1])}</div><div class="aide">${esc(l[2])}</div></div><div class="ctl">${controle(l)}</div></div>`).join("")}</section>`).join("")
+    :`<div class="pr-l${l[3]==="themes"||l[3]==="trad"||(l[3]==="seg"&&l[4].length>4)?" pr-pile":""}" data-cherche="${esc((s.t+" "+l[1]+" "+l[2]).toLowerCase())}"><div><div class="lab">${esc(l[1])}</div><div class="aide">${esc(l[2])}</div></div><div class="ctl">${controle(l)}</div></div>`).join("")}</section>`).join("")
     +`<div class="pr-vide pr-cache" id="pr-rien">Aucun réglage ne correspond. Essaie « couleur », « police », « PDF »…</div>`;
   document.getElementById("pr-som").innerHTML=SECTIONS.map(s=>`<a href="#pr-${s.id}" data-som="${s.id}">${s.ic} ${s.t}</a>`).join("");
   filtrer(); document.getElementById("pr-defile").scrollTop=haut; somActif(); }
