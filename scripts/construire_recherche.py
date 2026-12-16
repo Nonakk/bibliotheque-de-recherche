@@ -177,7 +177,11 @@ if len(ESPACES) > 1:
             c = pile.pop(); res.add(c)
             pile += [k for k, (p, _) in _coll.items() if p == c and k not in exclure]
         return res
-    cles_esp = {e["collection_key"] for e in ESPACES if e.get("collection_key")} | {_veille}
+    try:  # sous-collections « Veille » des espaces (scripts/veille_espace.py) : jamais dans la bibliothèque
+        _veilles_esp = {c.get("zotero_veille_key") for c in json.loads((DATA / "veille_espaces.json").read_text(encoding="utf-8")).values()}
+    except Exception:
+        _veilles_esp = set()
+    cles_esp = {e["collection_key"] for e in ESPACES if e.get("collection_key")} | {_veille} | (_veilles_esp - {None})
     membres = {}
     for e in ESPACES:
         cs = _sous(e.get("collection_key", ""), cles_esp - {e.get("collection_key")})

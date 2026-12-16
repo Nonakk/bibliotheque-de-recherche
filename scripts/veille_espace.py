@@ -9,6 +9,10 @@
   trouvés, citations) sont gardés, dans la limite choisie.
 - « Ajouter à ma bibliothèque » : l'article part dans la file d'ajout (scripts/ajout_article.py) avec son
   espace : PDF libre, fiche, collection Zotero de l'espace.
+- Zotero : au premier réglage avec des mots-clés, une sous-collection « Veille » est créée dans la collection
+  de l'espace ; chaque article en veille y est ajouté. « Ajouter à ma bibliothèque » le passe dans la collection
+  de l'espace ; « Écarter » le met à la corbeille (s'il a été créé par la veille, récupérable 30 jours) ;
+  « Remettre en veille » le ressort.
 Rien n'est jamais supprimé.
 """
 import datetime as dt
@@ -89,7 +93,88 @@ def enregistrer_reglages(espace, nouveaux):
             c["actif"] = bool(nouveaux["actif"])
         conf[espace] = c
         _ecrire(F_CONF, conf)
+    if c["mots_cles"]:  # la veille est créée : sa collection Zotero aussi
+        _en_fond(collection_veille, espace)
     return reglages(espace)
+
+
+# ---------- Zotero : sous-collection « Veille » de l'espace ----------
+def collection_veille(espace, creer=True):
+    import veille_registre as VR
+    conf = _lire(F_CONF, {})
+    cle = (conf.get(espace) or {}).get("zotero_veille_key")
+    if cle:
+        return cle
+    parent = espaces_secondaires()[espace].get("collection_key")
+    if not parent:
+        return None
+    cols = VR._api("GET", f"/collections/{parent}/collections", params={"limit": 100}).json()
+    cle = next((c["key"] for c in cols if c["data"]["name"] == "Veille"), None)
+    if not cle and creer:
+        r = VR._api("POST", "/collections", json=[{"name": "Veille", "parentCollection": parent}])
+        cle = r.json()["successful"]["0"]["key"]
+    if cle:
+        with VERROU:
+            conf = _lire(F_CONF, {})
+            conf.setdefault(espace, {**DEFAUT})["zotero_veille_key"] = cle
+            _ecrire(F_CONF, conf)
+    return cle
+
+
+def aligner_zotero(espace, cles=None):
+    """Met la sous-collection « Veille » de l'espace en accord avec sa veille."""
+    import veille_registre as VR
+    col = collection_veille(espace)
+    if not col:
+        return
+    principale = espaces_secondaires()[espace].get("collection_key")
+    reg = registre(espace)
+    a_creer, maj = [], {}
+    for cle, e in reg.items():
+        if cles and cle not in cles:
+            continue
+        connus = e.get("zotero") or []
+        items = VR.items_par_doi(e.get("doi"), connus)
+        for it in items:
+            cols, d = list(it["data"].get("collections", [])), {}
+            cree = it["key"] in (e.get("zotero_cree") or [])
+            if e["statut"] == "en_veille":
+                if it["data"].get("deleted") and cree:
+                    d["deleted"] = 0
+                if col not in cols:
+                    d["collections"] = cols + [col]
+            elif e["statut"] == "integre":
+                nouv = [c for c in cols if c != col] + ([principale] if principale and principale not in cols else [])
+                if nouv != cols:
+                    d["collections"] = nouv
+            elif e["statut"] == "ecarte" and not it["data"].get("deleted"):
+                d = {"deleted": 1} if cree and cols == [col] else ({"collections": [c for c in cols if c != col]} if col in cols else {})
+            if d:
+                VR._patch(it, d)
+        maj[cle] = {"zotero": [it["key"] for it in items] or connus}
+        if not items and e["statut"] == "en_veille":
+            a_creer.append(cle)
+    for k in range(0, len(a_creer), 50):
+        lot = a_creer[k:k + 50]
+        r = VR._api("POST", "/items", json=[{**VR._nouvel_item(reg[c], col),
+                                             "tags": [{"tag": f"Veille {reg[c]['ajoute_le']}"}, {"tag": "Veille de l'espace"}]} for c in lot])
+        for i, v in (r.json().get("successful") or {}).items():
+            maj[lot[int(i)]] = {"zotero": [v["key"]], "zotero_cree": [v["key"]]}
+    with VERROU:
+        reg = registre(espace)
+        for cle, m in maj.items():
+            if cle in reg:
+                reg[cle].update(m)
+        _ecrire(f_registre(espace), reg)
+
+
+def _en_fond(fn, *a):
+    def tache():
+        try:
+            fn(*a)
+        except Exception as ex:
+            print("Zotero (veille de l'espace) :", ex)
+    threading.Thread(target=tache, daemon=True).start()
 
 
 def registre(espace):
@@ -159,6 +244,7 @@ def lancer(espace, forcer=False):
         conf = _lire(F_CONF, {})
         conf.setdefault(espace, {**DEFAUT})["derniere"] = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
         _ecrire(F_CONF, conf)
+    _en_fond(aligner_zotero, espace)
     return min(len(cands), int(c["max_articles"]))
 
 
@@ -170,7 +256,9 @@ def decider(espace, cle, statut):
         e = reg[cle]
         e["statut"], e["decision_le"] = statut, dt.date.today().isoformat()
         _ecrire(f_registre(espace), reg)
-    if statut == "a_integrer":  # même chemin qu'un article ajouté à la main dans l'espace
+    if statut != "a_integrer":
+        _en_fond(aligner_zotero, espace, [cle])
+    else:  # même chemin qu'un article ajouté à la main dans l'espace
         import ajout_article as A
         A.ajouter({"doi": e["doi"], "titre": e["titre"], "auteurs": e.get("auteurs_complets") or [e["auteurs"]],
                    "annee": int(e["annee"]) if str(e["annee"]).isdigit() else None, "revue": e.get("revue", ""),
@@ -180,6 +268,9 @@ def decider(espace, cle, statut):
             reg[cle]["statut"] = "integre"
             _ecrire(f_registre(espace), reg)
             e = reg[cle]
+        if e.get("zotero"):  # déjà dans Zotero (collection Veille) : on relie, on ne recrée pas
+            A.maj(e["doi"], zotero_key=e["zotero"][0])
+        _en_fond(aligner_zotero, espace, [cle])
     return e
 
 

@@ -191,4 +191,5 @@ La page « ⚙️ Paramètres » (bouton dans la barre des vues) règle l'appare
 - Veille par espace (`scripts/veille_espace.py`) : la veille principale (`veille.py`) reste dans le premier espace ;
   chaque autre espace se règle dans la page (« 📡 Veille » → « ⚙️ Régler la veille » : mots-clés, exclusions,
   fréquence, nombre d'articles…) → `data/veille_espaces.json`, résultats dans `data/veille_espace_<id>.json`.
-  Le serveur la lance quand elle est due.
+  Le serveur la lance quand elle est due. Dès les premiers mots-clés, une sous-collection Zotero « Veille »
+  est créée dans la collection de l'espace et suit les décisions (ajout, écart, remise en veille).
