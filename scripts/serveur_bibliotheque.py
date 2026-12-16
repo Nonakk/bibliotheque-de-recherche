@@ -37,6 +37,10 @@ try:  # synchronisation avec le marqueur « Lu » de Zotero (scripts/sync_lectur
 except Exception:
     SYNC = None
     VERROU = threading.Lock()
+try:  # veille propre à chaque espace secondaire, réglée depuis la page (scripts/veille_espace.py)
+    import veille_espace as VE
+except Exception:
+    VE = None
 try:  # bibliothèque annexe de la veille (scripts/veille_registre.py)
     import veille_registre as VEILLE
 except Exception:
@@ -100,6 +104,13 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if not self._hote_ok():
             return self.send_error(403)
+        if self.path.split("?")[0] == "/api/veille_config":
+            dernier[0] = time.time()
+            return self._json(200, json.dumps(VE.reglages() if VE else {}, ensure_ascii=False))
+        esp_q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("espace", [""])[0]
+        if self.path.split("?")[0] == "/api/veille" and VE and esp_q in VE.espaces_secondaires():
+            dernier[0] = time.time()
+            return self._json(200, json.dumps(VE.registre(esp_q), ensure_ascii=False))
         if self.path.split("?")[0] == "/api/veille":
             dernier[0] = time.time()
             f = RACINE / "data" / "veille_registre.json"
@@ -132,11 +143,13 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         dernier[0] = time.time()
-        if self.path not in ("/api/lectures", "/api/veille", "/api/annotations", "/api/notes", "/api/ajout") \
+        if self.path not in ("/api/lectures", "/api/veille", "/api/veille_config", "/api/annotations", "/api/notes", "/api/ajout") \
                 or not self._origine_ok() or not self._hote_ok():
             return self.send_error(403)
         if self.path == "/api/veille":
             return self._veille()
+        if self.path == "/api/veille_config":
+            return self._veille_config()
         if self.path == "/api/ajout":
             return self._ajout()
         if self.path in ("/api/annotations", "/api/notes"):
@@ -234,11 +247,31 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
             n = int(self.headers.get("Content-Length") or 0)
             assert 0 < n < 10_000
             d = json.loads(self.rfile.read(n).decode("utf-8"))
+            if VE and d.get("espace") in VE.espaces_secondaires():  # veille d'un autre espace : fichiers à part
+                return self._json(200, json.dumps(VE.decider(d["espace"], str(d["cle"]), str(d["statut"])), ensure_ascii=False))
             e = VEILLE.decider(str(d["cle"]), str(d["statut"]))
         except (KeyError, ValueError, AssertionError, json.JSONDecodeError):
             return self.send_error(400)
         threading.Thread(target=VEILLE.apres_decision, args=(e["cle"],), daemon=True).start()
         return self._json(200, json.dumps(e, ensure_ascii=False))
+
+    def _veille_config(self):
+        """Réglages de la veille d'un espace : {espace, reglages} pour enregistrer, {espace, lancer: true} pour lancer."""
+        if not VE:
+            return self.send_error(503)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            assert 0 < n < 20_000
+            d = json.loads(self.rfile.read(n).decode("utf-8"))
+            esp = str(d["espace"])
+            if d.get("reglages"):
+                VE.enregistrer_reglages(esp, d["reglages"])
+            if d.get("lancer"):
+                nb = VE.lancer(esp, forcer=True)
+                return self._json(200, json.dumps({"ajoutes": nb, "reglages": VE.reglages(esp)}, ensure_ascii=False))
+            return self._json(200, json.dumps(VE.reglages(esp), ensure_ascii=False))
+        except (KeyError, ValueError, AssertionError, json.JSONDecodeError):
+            return self.send_error(400)
 
     def send_head(self):
         dernier[0] = time.time()
@@ -310,6 +343,14 @@ if __name__ == "__main__":
                 pass
             time.sleep(600)
     threading.Thread(target=synchro_zotero, daemon=True).start()
+
+    def veilles_espaces():  # veille de chaque espace secondaire, quand elle est due (vérifié toutes les heures)
+        while True:
+            time.sleep(120)
+            if VE:
+                VE.veilles_dues()
+            time.sleep(3480)
+    threading.Thread(target=veilles_espaces, daemon=True).start()
     if "--sans-navigateur" not in sys.argv:
         threading.Timer(0.6, lambda: webbrowser.open(URL)).start()
     serveur.serve_forever()

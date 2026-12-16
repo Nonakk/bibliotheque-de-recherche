@@ -149,6 +149,10 @@ const D = /*DONNEES*/;
   if(cur===E[0].id) return;  // espace principal : tableaux complets, comme avant
   const ids=new Set(D.fiches.map(f=>f.id.slice(2))), dois=new Set([...D.fiches,...D.articles].map(x=>x.doi).filter(Boolean));
   if(D.B&&D.B.lib) for(const k in D.B.lib) if(!dois.has(k)) delete D.B.lib[k];
+  // Références, Graphiques et Explorer : seulement les articles de l'espace et ce qu'ils citent
+  if(D.B&&D.B.articles){ for(const k in D.B.articles) if(!dois.has(k)) delete D.B.articles[k];
+    const nb={}; Object.values(D.B.articles).forEach(a=>new Set((a.liste||[]).map(x=>x.k).filter(Boolean)).forEach(k=>nb[k]=(nb[k]||0)+1));
+    if(D.B.refs) for(const k in D.B.refs){ if(!nb[k]) delete D.B.refs[k]; else { D.B.refs[k].nb=nb[k]; D.B.refs[k].bib=dois.has(k); } } }
   ((D.T||{}).onglets||[]).forEach(o=>{ const h=(o.lignes[0]||[]).map(String); const c=h.findIndex(x=>/fiche/i.test(x));
     if(/hypoth|manques/i.test(o.nom)) o.lignes=o.lignes.slice(0,1);  // propres à chaque projet : à compléter
     else if(c>=0) o.lignes=[o.lignes[0],...o.lignes.slice(1).filter(l=>ids.has(String(l[c]||"").replace(/\.md$/,"")))]; });
@@ -1590,18 +1594,52 @@ if(SERVEUR){ const rafraichir=async()=>{ if(document.hidden||document.getElement
 </style>
 <div id="vt-fond" role="dialog" aria-modal="true" aria-label="Veille"><div id="vt-tete"></div><div id="vt-liste"></div></div>
 <div class="vt-menu" id="vt-menu" role="menu"></div>
+<style>#vr .vr-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:10px 0}#vr label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+#vr textarea,#vr input[type=number],#vr select{font:inherit;padding:6px 8px;border:1px solid var(--ligne);border-radius:8px;background:var(--carte);color:var(--texte)}
+#vr .vr-t{display:flex;flex-direction:row;flex-wrap:wrap;gap:12px;align-items:center;margin:6px 0;font-size:13px}#vr .vr-t label{flex-direction:row;align-items:center}</style>
 <script>
 (()=>{
 const SERVEUR=location.protocol.startsWith("http");
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let R=D.V||{}, filtre="en_veille", tri="pertinence", cherche="";
+const ESPV=window.ESPACE||"", EV=window.ESPACES||[], SEC=EV.length>1&&ESPV!==EV[0].id, NOM_ESP=((EV.find(e=>e.id===ESPV)||{}).nom)||"";
+let R=SEC?{}:(D.V||{}), filtre="en_veille", tri="pertinence", cherche="", REG=null, regOuvert=false;
+async function chargerReglages(){ if(!SERVEUR) return; try{ const r=await fetch("/api/veille_config",{cache:"no-store"}); if(r.ok) REG=(await r.json())[ESPV]||null; }catch(e){} }
+async function envoyerReglages(lancer){
+  const v=id=>document.getElementById(id), mots=v("vr-mots").value, reg={mots_cles:mots,exclure:v("vr-excl").value,frequence_jours:+v("vr-freq").value,
+    max_articles:+v("vr-max").value,premiere_periode_jours:+v("vr-per").value,annee_min:v("vr-an").value,actif:v("vr-actif").checked,
+    types:[...document.querySelectorAll("[data-vrt]:checked")].map(x=>x.dataset.vrt)};
+  if(lancer&&!mots.trim()){ toast("Ajoute au moins un mot-clé"); return; }
+  toast(lancer?"⏳ Veille en cours (une à deux minutes)…":"⏳ Enregistrement…");
+  const r=await fetch("/api/veille_config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({espace:ESPV,reglages:reg,lancer:!!lancer})});
+  if(!r.ok){ toast("⚠ Les réglages n'ont pas pu être enregistrés"); return; }
+  const j=await r.json(); REG=lancer?j.reglages:j;
+  if(lancer){ await charger(); regOuvert=false; filtre="en_veille"; toast(`✓ Veille faite : ${j.ajoutes} nouvel(s) article(s)`); } else toast("✓ Réglages enregistrés");
+  rendre(); majNav(); }
+function panneauReglages(){
+  if(!SEC) return `<div class="vt-carte"><b>Veille de l'espace principal</b> : elle est faite par scripts/veille.py (mots-clés de config.json), puis triée. Pour changer ses mots-clés, modifie config.json ou demande-le à Claude.</div>`;
+  if(!SERVEUR) return `<div class="vt-carte">Ouvre la bibliothèque par « Ouvrir ma bibliothèque » pour régler la veille.</div>`;
+  const c=REG||{mots_cles:[],exclure:[],frequence_jours:30,max_articles:20,premiere_periode_jours:365,annee_min:null,types:["article","review"],actif:true};
+  const opt=(vals,cur)=>vals.map(([v,l])=>`<option value="${v}" ${+cur===v?"selected":""}>${l}</option>`).join("");
+  const TY=[["article","Articles"],["review","Revues de littérature"],["book-chapter","Chapitres de livre"],["book","Livres"],["preprint","Prépublications"]];
+  return `<div class="vt-carte" id="vr"><b>⚙️ Réglages de la veille — ${esc(NOM_ESP)}</b>
+   <div class="vr-g"><label>Mots-clés (un par ligne, en anglais de préférence)<textarea id="vr-mots" rows="5" placeholder="shared identity homeless&#10;social identity shelter">${esc((c.mots_cles||[]).join("\n"))}</textarea></label>
+   <label>Mots à exclure du titre (un par ligne)<textarea id="vr-excl" rows="5" placeholder="mice&#10;cancer">${esc((c.exclure||[]).join("\n"))}</textarea></label></div>
+   <div class="vr-g"><label>Fréquence<select id="vr-freq">${opt([[7,"Chaque semaine"],[14,"Toutes les 2 semaines"],[30,"Chaque mois"],[61,"Tous les 2 mois"],[91,"Tous les 3 mois"]],c.frequence_jours)}</select></label>
+   <label>Articles par veille (au plus)<input id="vr-max" type="number" min="1" max="100" value="${+c.max_articles||20}"></label>
+   <label>Première veille : remonter à<select id="vr-per">${opt([[91,"3 mois"],[183,"6 mois"],[365,"1 an"],[730,"2 ans"],[1825,"5 ans"]],c.premiere_periode_jours)}</select></label>
+   <label>Publiés à partir de l'année (facultatif)<input id="vr-an" type="number" min="1900" max="2100" value="${c.annee_min||""}"></label></div>
+   <div class="vr-t">Types : ${TY.map(([k,l])=>`<label><input type="checkbox" data-vrt="${k}" ${(c.types||[]).includes(k)?"checked":""}> ${l}</label>`).join(" ")}</div>
+   <label class="vr-t"><input type="checkbox" id="vr-actif" ${c.actif!==false?"checked":""}> Veille automatique activée</label>
+   <div class="m">${c.derniere?`Dernière veille : ${esc(c.derniere)} · prochaine : ${esc(c.prochaine||"")}`:"Aucune veille faite pour l'instant."} Les articles déjà dans ta bibliothèque ou déjà proposés ne reviennent jamais.</div>
+   <div class="act"><button id="vr-save">💾 Enregistrer</button><button id="vr-go">🔎 Enregistrer et lancer la veille maintenant</button></div></div>`; }
+function majNav(){ const b=document.getElementById("vt-nav"); if(b){ const nb=Object.values(R).filter(e=>e.statut==="en_veille").length; b.textContent=nb?`📡 Veille (${nb})`:"📡 Veille"; } }
 const NOMS={en_veille:"En veille",a_integrer:"À intégrer",integre:"Intégrés",ecarte:"Écartés",reserve:"Mis de côté",tous:"Tous"};
 const SIXMOIS=new Date(Date.now()-183*864e5).toISOString().slice(0,10);
-async function charger(){ if(!SERVEUR) return; try{ const r=await fetch("/api/veille",{cache:"no-store"}); if(r.ok) R=await r.json(); }catch(e){} }
+async function charger(){ if(!SERVEUR) return; try{ const r=await fetch("/api/veille"+(SEC?"?espace="+encodeURIComponent(ESPV):""),{cache:"no-store"}); if(r.ok) R=await r.json(); }catch(e){} }
 async function decider(cle,statut){
   if(!SERVEUR){ toast("Ouvre la bibliothèque par « Ouvrir ma bibliothèque » pour pouvoir décider."); return; }
   document.querySelectorAll(`[data-vcle="${CSS.escape(cle)}"] button`).forEach(b=>b.disabled=true); toast("⏳ En cours…");
-  const r=await fetch("/api/veille",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cle,statut})});
+  const r=await fetch("/api/veille",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cle,statut,espace:SEC?ESPV:""})});
   if(r.ok){ R[cle]=await r.json(); rendre(); toast({a_integrer:"✓ Ajouté : je m'occupe du PDF et de la fiche",ecarte:"✓ Écarté de la veille",en_veille:"✓ Remis en veille"}[statut]||"✓ Enregistré"); setTimeout(async()=>{ await charger(); rendreListe(); },8000); }
   else { toast("⚠ La décision n'a pas pu être enregistrée"); rendreListe(); }
 }
@@ -1624,12 +1662,13 @@ function carte(e){
 }
 function rendre(){
   const tous=Object.values(R), n=k=>tous.filter(e=>e.statut===k).length;
-  document.getElementById("vt-tete").innerHTML=`<div style="display:flex;align-items:center;gap:10px"><button id="vt-ferme">← Retour</button><h2 style="flex:1;margin:0">📡 Veille — ta bibliothèque annexe</h2></div>
+  document.getElementById("vt-tete").innerHTML=`<div style="display:flex;align-items:center;gap:10px"><button id="vt-ferme">← Retour</button><h2 style="flex:1;margin:0">📡 Veille — ${SEC?esc(NOM_ESP):"ta bibliothèque annexe"}</h2><button id="vr-nav" class="${regOuvert?"on":""}">⚙️ Régler la veille</button></div>
+   ${regOuvert||(SEC&&REG&&!(REG.mots_cles||[]).length)?panneauReglages():""}
    <div class="m" style="color:var(--doux);font-size:13px">Les articles retenus par la veille restent ici tant que tu ne les as pas ajoutés à ta bibliothèque ou écartés. Clic droit sur un article pour décider.</div>
    <div class="barre">${["en_veille","a_integrer","integre","reserve","ecarte","tous"].map(k=>`<button data-vf="${k}" class="${filtre===k?"on":""}">${NOMS[k]} (${k==="tous"?tous.length:n(k)})</button>`).join("")}
    <select id="vt-tri"><option value="pertinence">Trier : pertinence</option><option value="date">Trier : plus récents</option><option value="annee">Trier : année de l'article</option><option value="cites">Trier : les plus cités dans le monde</option></select>
    <input id="vt-q" placeholder="Chercher (titre, auteur, mot)…" value="${esc(cherche)}"></div>
-   <details id="vt-regles"><summary>Comment ça marche</summary>« Ajouter à ma bibliothèque » : je cherche tout de suite le PDF en accès libre (sinon il passe en tête de ta liste « à télécharger avec l'accès université »). Ensuite, quand tu dis à Claude « intègre la veille » (ou à la veille du mois suivant), il fait comme pour tous tes articles : PDF vérifié, fiche de lecture vérifiée, pertinence pour ton projet, classement${(D.P||{}).zotero?", Zotero. Il quitte alors la collection « Veille » de Zotero pour celle de ton projet":""}. « Écarter » le retire de la veille (il ne sera plus jamais reproposé).</details>`;
+   <details id="vt-regles"><summary>Comment ça marche</summary>${SEC?"La veille de cet espace cherche dans OpenAlex les articles récents qui contiennent tes mots-clés, à la fréquence choisie (« ⚙️ Régler la veille »). « Ajouter à ma bibliothèque » : l'article entre dans cet espace comme un ajout à la main (PDF en accès libre, fiche par Claude, collection Zotero de l'espace). « Écarter » : il ne sera plus jamais reproposé. Cette veille est séparée de celle de la thèse.":`« Ajouter à ma bibliothèque » : je cherche tout de suite le PDF en accès libre (sinon il passe en tête de ta liste « à télécharger avec l'accès université »). Ensuite, quand tu dis à Claude « intègre la veille » (ou à la veille du mois suivant), il fait comme pour tous tes articles : PDF vérifié, fiche de lecture vérifiée, pertinence pour ton projet, classement${(D.P||{}).zotero?", Zotero. Il quitte alors la collection « Veille » de Zotero pour celle de ton projet":""}. « Écarter » le retire de la veille (il ne sera plus jamais reproposé).`}</details>`;
   document.getElementById("vt-tri").value=tri;
   rendreListe(); }
 function rendreListe(){ const tous=Object.values(R);
@@ -1637,9 +1676,9 @@ function rendreListe(){ const tous=Object.values(R);
   let vis=tous.filter(e=>(filtre==="tous"||e.statut===filtre)&&(!q||(e.titre+" "+e.auteurs+" "+e.pourquoi+" "+e.revue).toLowerCase().includes(q)));
   const ci=e=>citesDe(e.doi)??-1;
   vis.sort(tri==="cites"?(a,b)=>ci(b)-ci(a)||(b.pertinence_estimee||0)-(a.pertinence_estimee||0):tri==="date"?(a,b)=>String(b.ajoute_le).localeCompare(a.ajoute_le):tri==="annee"?(a,b)=>String(b.annee).localeCompare(a.annee):(a,b)=>(b.pertinence_estimee||0)-(a.pertinence_estimee||0)||String(b.ajoute_le).localeCompare(a.ajoute_le));
-  document.getElementById("vt-liste").innerHTML=vis.map(carte).join("")||`<p class="vide">${{en_veille:"Aucun article en attente : la prochaine veille (le 1er du mois) en ajoutera.",a_integrer:"Aucun article en cours d'intégration.",integre:"Aucun article de la veille n'a encore rejoint ta bibliothèque.",ecarte:"Aucun article écarté.",reserve:"Rien de mis de côté : la veille garde au plus 20 articles, les autres arrivent ici."}[filtre]||"Rien ici."}</p>`;
+  document.getElementById("vt-liste").innerHTML=vis.map(carte).join("")||`<p class="vide">${{en_veille:SEC?((REG&&REG.mots_cles&&REG.mots_cles.length)?`Aucun article en attente : la prochaine veille (${REG.prochaine||"bientôt"}) en ajoutera.`:"La veille de cet espace n'est pas encore réglée : ajoute tes mots-clés dans « ⚙️ Régler la veille »."):"Aucun article en attente : la prochaine veille (le 1er du mois) en ajoutera.",a_integrer:"Aucun article en cours d'intégration.",integre:"Aucun article de la veille n'a encore rejoint ta bibliothèque.",ecarte:"Aucun article écarté.",reserve:"Rien de mis de côté : la veille garde au plus 20 articles, les autres arrivent ici."}[filtre]||"Rien ici."}</p>`;
 }
-async function ouvrir(){ document.getElementById("vt-fond").classList.add("ouvert"); rendre(); await charger(); rendre(); }
+async function ouvrir(){ document.getElementById("vt-fond").classList.add("ouvert"); rendre(); await Promise.all([charger(),SEC?chargerReglages():null]); rendre(); }
 function fermer(){ document.getElementById("vt-fond").classList.remove("ouvert"); }
 document.addEventListener("click",e=>{
   const f=e.target.closest("[data-vf]"); if(f){ filtre=f.dataset.vf; rendre(); return; }
@@ -1647,6 +1686,9 @@ document.addEventListener("click",e=>{
   const m=e.target.closest("#vt-menu [data-vm]"); if(m){ const c=m.parentElement.dataset.cle; menu.style.display="none";
     if(m.dataset.vm==="ouvrir"){ const x=R[c]; if(x&&x.lien) open(x.lien,"_blank"); } else decider(c,m.dataset.vm); return; }
   if(e.target.id==="vt-ferme") fermer();
+  if(e.target.id==="vr-nav"){ regOuvert=!regOuvert; rendre(); }
+  if(e.target.id==="vr-save") envoyerReglages(false);
+  if(e.target.id==="vr-go") envoyerReglages(true);
 });
 document.addEventListener("change",e=>{ if(e.target.id==="vt-tri"){ tri=e.target.value; rendreListe(); } });
 document.addEventListener("input",e=>{ if(e.target.id==="vt-q"){ cherche=e.target.value; rendreListe(); } });
@@ -1667,7 +1709,7 @@ const ajouterNav=()=>{ const nav=document.getElementById("nav-vues"); if(!nav) r
     const nb=Object.values(R).filter(e=>e.statut==="en_veille").length; if(nb) document.getElementById("vt-nav").textContent=`📡 Veille (${nb})`; }
   document.getElementById("vt-nav").onclick=e=>{ e.stopPropagation(); ouvrir(); }; };
 ajouterNav();
-if(SERVEUR) charger().then(()=>{ const b=document.getElementById("vt-nav"); if(b){ const nb=Object.values(R).filter(e=>e.statut==="en_veille").length; b.textContent=nb?`📡 Veille (${nb})`:"📡 Veille"; } });
+if(SERVEUR) charger().then(majNav);
 })();
 </script>
 

@@ -187,3 +187,8 @@ La page « ⚙️ Paramètres » (bouton dans la barre des vues) règle l'appare
 - Un article appartient à un espace si sa notice Zotero est dans la collection de l'espace (ou ses sous-collections),
   ou s'il y a été ajouté depuis la page ; sinon il va dans le premier espace. « Ajouter un article » ajoute dans
   l'espace courant.
+- Dans un espace secondaire, Références, Graphiques et Explorer ne montrent que ses articles et ce qu'ils citent.
+- Veille par espace (`scripts/veille_espace.py`) : la veille principale (`veille.py`) reste dans le premier espace ;
+  chaque autre espace se règle dans la page (« 📡 Veille » → « ⚙️ Régler la veille » : mots-clés, exclusions,
+  fréquence, nombre d'articles…) → `data/veille_espaces.json`, résultats dans `data/veille_espace_<id>.json`.
+  Le serveur la lance quand elle est due.
