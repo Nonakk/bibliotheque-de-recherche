@@ -180,3 +180,10 @@ La page « ⚙️ Paramètres » (bouton dans la barre des vues) règle l'appare
 - Chaque résultat de `data/synthese_preuves.json` peut avoir `titre_clair`, `interpretation`, `precisions` et `extrait`
   (citation mot pour mot) : `py scripts/verifier_preuves.py [--pages]` vérifie chaque extrait et chaque nombre dans le
   texte intégral (rien d'inventé) et trouve la page du PDF.
+
+## Espaces (plusieurs bibliothèques dans la même page)
+- `config.json` → `espaces` : liste de {id, nom, icone, collection_key}. Avec au moins deux espaces, un sélecteur
+  apparaît en haut à côté de ⚙️ Paramètres. Le premier espace est le principal (tableaux complets).
+- Un article appartient à un espace si sa notice Zotero est dans la collection de l'espace (ou ses sous-collections),
+  ou s'il y a été ajouté depuis la page ; sinon il va dans le premier espace. « Ajouter un article » ajoute dans
+  l'espace courant.

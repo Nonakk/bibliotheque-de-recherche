@@ -163,7 +163,45 @@ for x in fiches + articles:
         p = RACINE / urllib.parse.unquote(x["pdf"])
         d = dt.datetime.fromtimestamp(p.stat().st_ctime).strftime("%Y-%m-%d %H:%M:%S") if p.exists() else ""
     x["ajoute"] = str(d)[:19]
-donnees = json.dumps({"fiches": fiches, "articles": articles, "passages": passages, "B": B, "V": V, "VC": VC, "T": tableaux(), "P": PROFIL}, ensure_ascii=False)
+# Espaces (config.json « espaces ») : une bibliothèque par projet (thèse, étude…) dans la même page.
+# Un article est dans un espace si sa notice Zotero est dans la collection de cet espace (ou ses sous-collections,
+# sauf la Veille), ou s'il y a été ajouté depuis la page ; sinon il reste dans le premier espace (la thèse).
+ESPACES = CONFIG.get("espaces") or []
+if len(ESPACES) > 1:
+    _coll = {k: (p, n) for k, p, n in _requete_zotero("""SELECT c.key, p.key, c.collectionName FROM collections c
+        LEFT JOIN collections p ON c.parentCollectionID=p.collectionID""")}
+    _veille = CONFIG.get("zotero_collection_veille_key")
+    def _sous(cle, exclure):  # la collection et ses sous-collections (hors celles des autres espaces et de la veille)
+        res, pile = set(), [cle]
+        while pile:
+            c = pile.pop(); res.add(c)
+            pile += [k for k, (p, _) in _coll.items() if p == c and k not in exclure]
+        return res
+    cles_esp = {e["collection_key"] for e in ESPACES if e.get("collection_key")} | {_veille}
+    membres = {}
+    for e in ESPACES:
+        cs = _sous(e.get("collection_key", ""), cles_esp - {e.get("collection_key")})
+        liste = "','".join(cs)
+        doi_t, tit_t = set(), set()
+        for doi, titre in _requete_zotero(f"""SELECT
+            (SELECT v.value FROM itemData d JOIN fields f USING(fieldID) JOIN itemDataValues v USING(valueID) WHERE d.itemID=i.itemID AND f.fieldName='DOI'),
+            (SELECT v.value FROM itemData d JOIN fields f USING(fieldID) JOIN itemDataValues v USING(valueID) WHERE d.itemID=i.itemID AND f.fieldName='title')
+            FROM items i JOIN collectionItems ci USING(itemID) JOIN collections c USING(collectionID)
+            WHERE c.key IN ('{liste}') AND i.itemID NOT IN (SELECT itemID FROM deletedItems)"""):
+            if doi:
+                doi_t.add(nettoyer_doi(doi))
+            if titre:
+                tit_t.add(re.sub(r"[^a-z0-9]", "", titre.lower())[:40])
+        membres[e["id"]] = (doi_t, tit_t)
+    def _titre_court(x):
+        return re.sub(r"[^a-z0-9]", "", re.sub(r"^.*?\)\s*[—-]\s*", "", x.get("titre") or "").lower())[:40]
+    for x in fiches + articles:
+        cle_x = x.get("cle") or x.get("doi") or ""
+        esp = [e["id"] for e in ESPACES if x.get("doi") in membres[e["id"]][0] or _titre_court(x) in membres[e["id"]][1]
+               or (_file_aj.get(cle_x) or {}).get("espace") == e["id"]]
+        x["espaces"] = esp or [ESPACES[0]["id"]]
+donnees = json.dumps({"espaces": [{k: e.get(k) for k in ("id", "nom", "icone")} for e in ESPACES],
+                      "fiches": fiches, "articles": articles, "passages": passages, "B": B, "V": V, "VC": VC, "T": tableaux(), "P": PROFIL}, ensure_ascii=False)
 minisearch = (RACINE / "scripts" / "vendor" / "minisearch.min.js").read_text(encoding="utf-8")
 gabarit = (RACINE / "scripts" / "recherche_gabarit.html").read_text(encoding="utf-8")
 page = gabarit.replace("/*MINISEARCH*/", minisearch).replace("/*DONNEES*/", donnees.replace("</", "<\\/"))

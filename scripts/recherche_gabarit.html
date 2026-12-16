@@ -137,6 +137,22 @@ appliquer();
 <script>/*MINISEARCH*/</script>
 <script>
 const D = /*DONNEES*/;
+// Espaces : la page ne garde que les articles de l'espace choisi (sélecteur en haut, à côté des Paramètres)
+(()=>{ const E=D.espaces||[]; let cur=""; try{ cur=localStorage.getItem("espace")||""; }catch(e){}
+  if(!E.some(e=>e.id===cur)) cur=(E[0]||{}).id||""; window.ESPACE=cur; window.ESPACES=E;
+  if(E.length<2) return;
+  const dans=x=>(x.espaces||[E[0].id]).includes(cur);
+  const garde=D.articles.map(dans), nv=[]; let n=0;
+  D.articles=D.articles.filter((a,i)=>{ if(garde[i]){ nv[i]=n++; return true; } return false; });
+  D.passages=D.passages.filter(p=>garde[p.a]).map(p=>{ const r=p.id.split(":").slice(2).join(":"); p.a=nv[p.a]; p.id="p:"+p.a+":"+r; return p; });
+  D.fiches=D.fiches.filter(dans);
+  if(cur===E[0].id) return;  // espace principal : tableaux complets, comme avant
+  const ids=new Set(D.fiches.map(f=>f.id.slice(2))), dois=new Set([...D.fiches,...D.articles].map(x=>x.doi).filter(Boolean));
+  if(D.B&&D.B.lib) for(const k in D.B.lib) if(!dois.has(k)) delete D.B.lib[k];
+  ((D.T||{}).onglets||[]).forEach(o=>{ const h=(o.lignes[0]||[]).map(String); const c=h.findIndex(x=>/fiche/i.test(x));
+    if(/hypoth|manques/i.test(o.nom)) o.lignes=o.lignes.slice(0,1);  // propres à chaque projet : à compléter
+    else if(c>=0) o.lignes=[o.lignes[0],...o.lignes.slice(1).filter(l=>ids.has(String(l[c]||"").replace(/\.md$/,"")))]; });
+})();
 const norm = s => (s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
 // Termes français courants -> équivalents anglais (les articles sont surtout en anglais)
 const FR_EN = Object.assign({"isolement":"isolation isolated","collectif":"collective","collectifs":"collective",
@@ -1720,7 +1736,7 @@ function lireFichier(f,cible){ if(!f||!/pdf$/i.test(f.type||f.name)) return toas
     rendre('<p class="tbs-vide">Je lis le DOI du PDF…</p>');
     try{ const res=await api({action:"pdf",pdf:pdfDepose}); notices=res.notices||[]; $("aj-res").innerHTML=notices.length?notices.map(carte).join(""):formSansDoi(res.debut);
       if(!notices.length&&res.auto&&res.auto.titre&&res.auto.auteurs.length){ const a=res.auto; // ajout automatique, sans rien demander
-        await api({action:"ajouter",notice:Object.assign({doi:""},a),pdf:pdfDepose}); pdfDepose=null; nomPdf=""; notices=[];
+        await api({action:"ajouter",notice:Object.assign({doi:"",espace:window.ESPACE||""},a),pdf:pdfDepose}); pdfDepose=null; nomPdf=""; notices=[];
         toast(`✓ Ajouté : ${a.titre.slice(0,70)} — ${a.auteurs.join(", ").slice(0,50)}${a.annee?" ("+a.annee+")":""}`); rendre(); }
       else if(!notices.length&&res.auto){ $("sd-titre").value=res.auto.titre||$("sd-titre").value; $("sd-org").value=(res.auto.auteurs||[]).join(", "); if(res.auto.annee) $("sd-an").value=res.auto.annee; } }
     catch(e){ $("aj-res").innerHTML='<p class="tbs-vide">Lecture du PDF impossible.</p>'; } };
@@ -1732,10 +1748,10 @@ document.addEventListener("click",async e=>{ if(!$("aj-fond")||!$("aj-fond").cla
   if(t.id==="aj-retire"){ e.preventDefault(); pdfDepose=null; nomPdf=""; return rendre(); }
   if(t.closest("#aj-depot")&&t.id!=="aj-retire"){ const i=$("aj-fichier"); i.dataset.cible=""; return i.click(); }
   const a=t.closest("[data-ajo]"); if(a){ if(attente) return; attente=true; a.disabled=true; a.textContent="Ajout…";
-    try{ await api({action:"ajouter",notice:notices[+a.dataset.ajo],pdf:pdfDepose}); toast("✓ Article ajouté : je cherche le PDF puis Claude fera la fiche"); pdfDepose=null; nomPdf=""; notices=[]; $("aj-q").value=""; rendre(); }
+    try{ await api({action:"ajouter",notice:Object.assign({},notices[+a.dataset.ajo],{espace:window.ESPACE||""}),pdf:pdfDepose}); toast("✓ Article ajouté : je cherche le PDF puis Claude fera la fiche"); pdfDepose=null; nomPdf=""; notices=[]; $("aj-q").value=""; rendre(); }
     catch(x){ toast("⚠ Ajout impossible : réessaie"); a.disabled=false; a.textContent="➕ Ajouter cet article"; } attente=false; return; }
   if(t.id==="sd-go"){ const ti=$("sd-titre").value.trim(), org=$("sd-org").value.trim(); if(!ti||!org) return toast("Indique au moins le titre et l'auteur ou l'organisme");
-    try{ await api({action:"ajouter",notice:{doi:"",titre:ti,auteurs:[org],editeur:org,annee:+$("sd-an").value||null,type:"rapport"},pdf:pdfDepose}); toast("✓ Document ajouté : Claude fera sa fiche"); pdfDepose=null; nomPdf=""; notices=[]; rendre(); }
+    try{ await api({action:"ajouter",notice:{doi:"",titre:ti,auteurs:[org],editeur:org,annee:+$("sd-an").value||null,type:"rapport",espace:window.ESPACE||""},pdf:pdfDepose}); toast("✓ Document ajouté : Claude fera sa fiche"); pdfDepose=null; nomPdf=""; notices=[]; rendre(); }
     catch(x){ toast("⚠ Ajout impossible : réessaie"); } return; }
   const p=t.closest("[data-ajpdf]"); if(p){ const i=$("aj-fichier"); i.dataset.cible=p.dataset.ajpdf; return i.click(); }
   const c=t.closest("[data-ajcopie]"); if(c){ const d=c.dataset.ajcopie; try{ await navigator.clipboard.writeText(`Fais la fiche de l'article ajouté depuis ma bibliothèque (DOI ${d}), en suivant toutes les règles du projet (fichier data/a_ajouter.json).`); toast("✓ Demande copiée : colle-la dans une conversation avec Claude"); }catch(x){ toast("Dis à Claude : « fais les fiches en attente »"); } }
@@ -1747,6 +1763,11 @@ document.addEventListener("dragleave",e=>{ const z=e.target.closest&&e.target.cl
 document.addEventListener("drop",e=>{ const z=e.target.closest&&e.target.closest("#aj-depot"); if(z){ e.preventDefault(); z.classList.remove("survol"); lireFichier(e.dataTransfer.files[0],""); } });
 function ouvrir(){ $("aj-fond").classList.add("ouvert"); rendre(); setTimeout(()=>$("aj-q")&&$("aj-q").focus(),50); }
 window.ouvrirAjout=ouvrir;
+const espNav=()=>{ const n=document.getElementById("pr-nav"), E=window.ESPACES||[]; if(!n) return setTimeout(espNav,200);
+  if(E.length<2||document.getElementById("esp-nav")) return;
+  n.insertAdjacentHTML("afterend",`<select id="esp-nav" title="Changer d'espace (bibliothèque de la thèse, d'une étude…)" aria-label="Espace">${E.map(e=>`<option value="${esc(e.id)}" ${e.id===window.ESPACE?"selected":""}>${esc((e.icone||"")+" "+e.nom)}</option>`).join("")}</select>`);
+  document.getElementById("esp-nav").onchange=e=>{ try{ localStorage.setItem("espace",e.target.value); }catch(x){} location.reload(); }; };
+espNav();
 const nav=()=>{ const n=document.getElementById("pr-nav"); if(!n) return setTimeout(nav,200);
   if(!document.getElementById("aj-nav")){ n.insertAdjacentHTML("afterend",'<button id="aj-nav" type="button" title="Ajouter un article à la bibliothèque" aria-label="Ajouter un article">➕<span> Ajouter un article</span></button>'); }
   document.getElementById("aj-nav").onclick=e=>{ e.stopPropagation(); ouvrir(); }; };
@@ -2281,7 +2302,9 @@ header .centre{position:relative}
 .tro{display:grid;gap:10px;width:100%}.tro label{display:grid;gap:4px;font-size:13.5px}.tro label.tro-l{display:flex;align-items:center;gap:8px}
 .tro textarea{width:100%;font:inherit}.tro-b{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 #aj-nav{position:absolute;top:0;right:150px;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--ligne);background:var(--carte);color:var(--texte);border-radius:999px;padding:6px 13px;font:600 13.5px/1.2 inherit;cursor:pointer;box-shadow:var(--ombre-1)}
-#aj-nav:hover{background:var(--survol)}body.compact #aj-nav{padding:4px 10px}
+#aj-nav:hover{background:var(--survol)}
+#esp-nav{position:absolute;top:0;right:330px;border:1px solid var(--ligne);background:var(--carte);color:var(--texte);border-radius:999px;padding:6px 12px;font:600 13.5px/1.2 inherit;cursor:pointer;box-shadow:var(--ombre-1);max-width:260px}
+body.compact #esp-nav{padding:4px 10px}@media (max-width:900px){#esp-nav{position:static;margin:4px 0}}body.compact #aj-nav{padding:4px 10px}
 @media (max-width:600px){#aj-nav span{display:none}#aj-nav{right:52px;padding:6px 9px}}
 #pr-nav:hover{transform:rotate(0)}#pr-nav:active{transform:scale(.96)}
 header h1{padding-right:150px}
@@ -2441,7 +2464,9 @@ document.getElementById("pr-defile").addEventListener("scroll",somActif,{passive
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&document.getElementById("pr").classList.contains("ouvert")){ e.stopPropagation(); fermer(); } },true);
 // Titre, petit mot d'accueil
 window.majTitre=()=>{ const h1=document.querySelector("header h1"); if(!h1) return; if(!titreOrigine){ titreOrigine=h1.textContent.replace(/^\S+\s/,"").trim(); h1.dataset.icone=(h1.textContent.match(/^\S+/)||[""])[0]; }
-  const r=window.REG||{}, t=(r.titre||"").trim()||titreOrigine; h1.textContent=(h1.dataset.icone?h1.dataset.icone+" ":"")+t; document.title=t;
+  const r=window.REG||{}, E0=(window.ESPACES||[]), Ec=E0.find(e=>e.id===window.ESPACE);
+  const t=(Ec&&E0.length>1&&Ec.id!==E0[0].id)?Ec.nom:((r.titre||"").trim()||titreOrigine);  /* autre espace : son nom en titre */
+  h1.textContent=((Ec&&E0.length>1&&Ec.id!==E0[0].id)?(Ec.icone||""):(h1.dataset.icone||""))+" "+t; document.title=t;
   let s=document.getElementById("salut"); if(!s){ s=document.createElement("div"); s.id="salut"; h1.after(s); }
   if(r.salut){ const hr=new Date().getHours(), mot=hr<5?"Bonne nuit":hr<12?"Bonjour":hr<18?"Bon après-midi":"Bonsoir";
     const d=new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"}); s.textContent=`${mot}${r.prenom?" "+r.prenom.trim():""} · ${d}`; } else s.textContent=""; };

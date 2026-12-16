@@ -51,7 +51,8 @@ def _item(e):
                     else {"creatorType": "author", "lastName": p[-1], "firstName": " ".join(p[:-1])})
     it = {"itemType": "report" if rapport else "journalArticle", "title": e.get("titre", ""), "creators": crea,
           "date": str(e.get("annee") or ""), "abstractNote": e.get("resume") or "",
-          "collections": [CONFIG["zotero_collection_key"]], "tags": [{"tag": "Ajouté depuis la bibliothèque"}]}
+          "collections": [next((x["collection_key"] for x in CONFIG.get("espaces") or [] if x["id"] == e.get("espace")
+                                and x.get("collection_key")), CONFIG["zotero_collection_key"])], "tags": [{"tag": "Ajouté depuis la bibliothèque"}]}
     if rapport:
         it["institution"] = e.get("organisme") or e.get("editeur") or ""
         it["pages"] = str(e.get("pages_pdf") or "")
@@ -102,9 +103,11 @@ def vers_zotero(test=False):
 def depuis_zotero(test=False):
     depuis = _etat()["depuis"]
     noms = ",".join(f"'{_q(n)}'" for n in NOMS_THESE if n)
+    esp_par_cle = {x["collection_key"]: x["id"] for x in CONFIG.get("espaces") or [] if x.get("collection_key")}
+    cles_esp = {CONFIG.get("zotero_collection_key", "")} | set(esp_par_cle)
     lignes = _requete_zotero(f"""SELECT DISTINCT i.itemID, i.key FROM items i JOIN collectionItems ci USING(itemID)
         JOIN collections c USING(collectionID) JOIN itemTypes t USING(itemTypeID)
-        WHERE (c.collectionName IN ({noms}) OR c.key='{_q(CONFIG.get('zotero_collection_key', ''))}')
+        WHERE (c.collectionName IN ({noms}) OR c.key IN ({",".join(f"'{_q(k)}'" for k in cles_esp)}))
         AND i.dateAdded > '{_q(depuis)}' AND t.typeName NOT IN ('attachment','note','annotation')
         AND i.itemID NOT IN (SELECT itemID FROM deletedItems)""")
     file = A.charger()
@@ -149,6 +152,9 @@ def depuis_zotero(test=False):
                 notice = {**extra, **{k: v for k, v in notice.items() if v}}
             except Exception:
                 pass
+        cols = {r[0] for r in _requete_zotero(f"""SELECT c.key FROM collectionItems ci JOIN collections c USING(collectionID)
+            WHERE ci.itemID={int(iid)}""")}
+        notice["espace"] = next((esp_par_cle[k] for k in cols if k in esp_par_cle and k != CONFIG.get("zotero_collection_key")), "")
         e = A.ajouter(notice, base64.b64encode(data).decode() if data else None)
         A.maj(e["doi"], zotero_key=key, origine="Zotero")
         faits.append(("ajouté", notice["titre"]))

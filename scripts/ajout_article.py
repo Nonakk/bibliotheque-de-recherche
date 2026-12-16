@@ -269,7 +269,7 @@ def cle_sans_doi(titre):
 def ajouter(notice, pdf_b64=None):
     doi = nettoyer_doi(notice["doi"]) if notice.get("doi") else cle_sans_doi(notice["titre"])
     e = maj(doi, **{k: notice.get(k) for k in ("titre", "auteurs", "annee", "revue", "volume", "numero", "pages",
-                                                 "cites", "pdf_libre", "resume", "type", "editeur", "organisme")},
+                                                 "cites", "pdf_libre", "resume", "type", "editeur", "organisme", "espace")},
             doi=doi, statut="recherche_pdf", message="Je cherche le PDF…",
             ajoute_le=dt.date.today().isoformat())
     data = base64.b64decode(pdf_b64) if pdf_b64 else None
