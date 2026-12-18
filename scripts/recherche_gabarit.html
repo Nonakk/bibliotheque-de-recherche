@@ -2524,6 +2524,189 @@ const demarrer=(essai=0)=>{ const d=(window.REG||{}).demarrage; if(!d||d==="rech
 addEventListener("load",()=>setTimeout(demarrer,300));
 })();
 </script>
+<!-- ===================== Surlignages des fiches + « Mes notes de lecture » (reliés à Zotero) ===================== -->
+<style>
+#fiche mark.fs-m{color:inherit;border-radius:3px;padding:0 1px;cursor:pointer;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+#fiche mark.fs-m.avec-note{border-bottom:2px dotted currentColor}
+#fiche mark.fs-m.choisi{outline:2px solid var(--accent);outline-offset:1px}
+#fs-outils{position:fixed;z-index:48;display:none;gap:5px;align-items:center;background:var(--carte);border:1px solid var(--ligne);border-radius:99px;padding:5px 8px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+#fs-outils.vu{display:flex}
+.fs-c{width:20px;height:20px;border-radius:50%;border:2px solid rgba(0,0,0,.12);cursor:pointer;padding:0}
+.fs-c.on{outline:2px solid var(--texte);outline-offset:1px}
+#fs-outils .fs-txt,#fs-edit button{font-size:12.5px;border:1px solid var(--ligne);border-radius:99px;padding:2px 9px;background:var(--carte);color:var(--accent);cursor:pointer}
+#fs-edit{position:fixed;z-index:48;display:none;width:min(360px,calc(100vw - 24px));background:var(--carte);color:var(--texte);border:1px solid var(--ligne);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:10px 12px}
+#fs-edit .cs{display:flex;gap:5px;margin-bottom:8px;flex-wrap:wrap}
+#fs-edit .cit{font-size:12.5px;color:var(--doux);font-style:italic;max-height:4.2em;overflow:hidden;margin-bottom:6px}
+#fs-edit textarea{width:100%;min-height:80px;box-sizing:border-box;font-family:inherit;font-size:14px;line-height:1.45;border:1px solid var(--ligne);border-radius:8px;padding:6px 8px;background:var(--bg);color:var(--texte)}
+#fs-edit .pied{display:flex;justify-content:space-between;gap:6px;margin-top:8px;align-items:center}
+.nl-box{margin:24px 0 10px;border:1.5px dashed #c2185b66;border-radius:12px;padding:12px 16px 14px;background:color-mix(in srgb,#f3e9d2 35%,var(--carte))}
+html.est-sombre .nl-box{background:color-mix(in srgb,#f3e9d2 6%,var(--carte))}
+.nl-box h3{margin:0 0 6px;font-size:17px;color:#b0245c}
+html.est-sombre .nl-box h3{color:#f08cb0}
+.nl-box .aide{font-size:13.5px;color:var(--doux);margin:0 0 10px;line-height:1.5}
+.nl-box label{display:block;font-weight:700;font-size:14.5px;margin:10px 0 5px}
+.nl-box textarea{width:100%;min-height:86px;box-sizing:border-box;font-family:inherit;font-size:14.5px;line-height:1.5;border:1px solid var(--ligne);border-radius:10px;padding:8px 10px;background:var(--carte);color:var(--texte);resize:vertical}
+.nl-box textarea:focus{outline:none;box-shadow:var(--anneau,0 0 0 3px #1f4e7955);border-color:var(--accent)}
+.nl-etat{font-size:12px;color:var(--doux);margin-top:8px}
+.nl-surl{margin-top:12px;border-top:1px solid var(--ligne);padding-top:8px}
+.nl-surl .s{display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer;font-size:13.5px}
+.nl-surl .s i{flex:none;width:12px;height:12px;border-radius:50%;margin-top:4px}
+.nl-surl .s .c{color:var(--doux);font-size:12.5px;white-space:pre-wrap}
+.nl-surl .vide{font-size:13px;color:var(--doux)}
+#nl-fond{position:fixed;inset:0;z-index:46;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto}
+#nl-fond.ouvert{display:flex}
+#nl-boite{background:var(--carte);color:var(--texte);border-radius:14px;max-width:760px;width:100%;padding:6px 18px 14px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+#nl-boite .haut{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}
+#nl-boite .haut button{font-size:13px;border:1px solid var(--ligne);border-radius:8px;padding:4px 10px;background:var(--carte);color:var(--accent);cursor:pointer}
+</style>
+<div id="fs-outils" role="toolbar" aria-label="Surligner dans la fiche"></div>
+<div id="fs-edit" role="dialog" aria-label="Surlignage de la fiche"></div>
+<div id="nl-fond" role="dialog" aria-modal="true" aria-label="Mes notes de lecture"><div id="nl-boite"></div></div>
+<script>
+(()=>{
+const SERVEUR=location.protocol.startsWith("http"), KEY="notes_lecture", ZOT=!!(D.P||{}).zotero;
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const $=id=>document.getElementById(id);
+const COUL=[["#ffd400","Jaune","Important"],["#ff6666","Rouge","Critique, limite, désaccord"],["#5fb236","Vert","Méthode, mesure, échelle"],
+  ["#2ea8e5","Bleu","Définition, concept"],["#a28ae5","Violet","Pour ma thèse"],["#e56eee","Magenta","Citation à reprendre"],
+  ["#f19837","Orange","Résultat chiffré"],["#aaaaaa","Gris","À vérifier"]];
+const legende=()=>{ let l={}; try{ l=JSON.parse(localStorage.getItem("lc_legende")||"{}")||{}; }catch(e){} return Object.assign(Object.fromEntries(COUL.map(c=>[c[0],c[2]])),l); };
+const FPAR={}; (D.fiches||[]).forEach(f=>{ FPAR[f.id]=f; });
+const FDOI={}; (D.fiches||[]).forEach(f=>{ if(f.doi) FDOI[f.doi.toLowerCase()]=f; });
+let N={}; try{ N=JSON.parse(localStorage.getItem(KEY)||"{}")||{}; }catch(e){}
+let etat=SERVEUR?"":"Ouvre la page par « Ouvrir ma bibliothèque » pour que tes notes soient enregistrées dans ton dossier.";
+const tMaj=m=>Date.parse(m||"")||0;
+const entree=k=>N[k]||(N[k]={marque:"",verifier:"",surlignages:[]});
+const aContenu=e=>!!(e&&((e.marque||"").trim()||(e.verifier||"").trim()||(e.surlignages||[]).length));
+function garderLocal(){ try{ localStorage.setItem(KEY,JSON.stringify(N)); }catch(e){} }
+const tempos={};
+function sauver(k, vite){ const e=entree(k); e.maj=new Date().toISOString(); e.titre=e.titre||titreDe(k); garderLocal(); majBoutons();
+  if(!SERVEUR) return; clearTimeout(tempos[k]); tempos[k]=setTimeout(async()=>{ try{
+    const r=await fetch("/api/notes_lecture",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({doi:k,entree:N[k]})});
+    etat=r.ok?(ZOT&&k.startsWith("10.")?"✓ Enregistré · recopié dans Zotero (note « Mes notes de lecture »)":(ZOT?"✓ Enregistré dans ta bibliothèque (pas de DOI : pas de copie dans Zotero)":"✓ Enregistré dans ta bibliothèque")):"⚠ Non enregistré : réessaie";
+  }catch(x){ etat="⚠ Serveur injoignable : gardé seulement dans ce navigateur"; }
+  delete tempos[k]; document.querySelectorAll(".nl-etat").forEach(el=>el.textContent=etat); },vite?50:1200); }
+async function rafraichir(k){ if(!SERVEUR||!k) return false; try{ const r=await fetch("/api/notes_lecture?doi="+encodeURIComponent(k),{cache:"no-store"});
+  if(!r.ok) return false; const e=await r.json(); if(e&&e.maj&&tMaj(e.maj)>tMaj((N[k]||{}).maj)){ N[k]=e; garderLocal(); return true; } }catch(x){} return false; }
+async function toutCharger(){ if(!SERVEUR) return; try{ const r=await fetch("/api/notes_lecture",{cache:"no-store"}); if(!r.ok) return; const s=await r.json();
+  let local=false; for(const k in s){ if(!N[k]||tMaj(s[k].maj)>=tMaj(N[k].maj)) N[k]=s[k]; }
+  for(const k in N){ if(!s[k]||tMaj(N[k].maj)>tMaj(s[k].maj)){ if(aContenu(N[k])){ local=true; sauver(k,true); } } } // notées hors serveur : envoyées
+  garderLocal(); majBoutons(); }catch(x){} }
+function titreDe(k){ const f=k.startsWith("fiche:")?FPAR[k.slice(6)]:FDOI[k]; if(f) return f.titre; const a=(D.articles||[]).find(a=>a.doi&&a.doi.toLowerCase()===k); return a?a.titre:k; }
+
+// ---------- Le texte de la fiche, caractère par caractère (espaces réduits) ----------
+function aplatir(racine){ const txt=[], map=[]; let blanc=true;
+  const w=document.createTreeWalker(racine,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest(".nl-box,.actions,script,style")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+  let n; while((n=w.nextNode())){ const s=n.nodeValue; const bloc=n.parentElement.closest("p,h1,h2,h3,div,td,li");
+    if(map.length&&bloc!==map[map.length-1].bloc&&!blanc){ txt.push(" "); map.push({node:null,off:0,bloc}); blanc=true; }
+    for(let i=0;i<s.length;i++){ const c=s[i]; if(/\s/.test(c)){ if(blanc) continue; txt.push(" "); map.push({node:n,off:i,bloc}); blanc=true; } else { txt.push(c); map.push({node:n,off:i,bloc}); blanc=false; } } }
+  return {txt:txt.join(""),map}; }
+const net=s=>String(s||"").replace(/\s+/g," ").trim();
+function occurrences(txt,cible){ const r=[]; if(!cible) return r; let i=txt.indexOf(cible); while(i>=0){ r.push(i); i=txt.indexOf(cible,i+1); } return r; }
+function meilleure(A,s){ const cible=net(s.texte), occ=occurrences(A.txt,cible); if(!occ.length) return -1; if(occ.length===1) return occ[0];
+  let best=occ[Math.min(s.rang||0,occ.length-1)], score=-1;
+  for(const i of occ){ const av=A.txt.slice(Math.max(0,i-80),i), ap=A.txt.slice(i+cible.length,i+cible.length+80);
+    let sc=0; const a=net(s.avant), b=net(s.apres); if(a&&av.endsWith(a)) sc+=2; else if(a&&av.includes(a.slice(-15))) sc+=1; if(b&&ap.startsWith(b)) sc+=2; else if(b&&ap.includes(b.slice(0,15))) sc+=1;
+    if(sc>score){ score=sc; best=i; } } return best; }
+function envelopper(A,deb,fin,s){ const parNoeud=new Map();
+  for(let j=deb;j<fin;j++){ const m=A.map[j]; if(!m.node) continue; const e=parNoeud.get(m.node); if(e){ e.b=m.off+1; } else parNoeud.set(m.node,{a:m.off,b:m.off+1}); }
+  for(const [node,{a,b}] of parNoeud){ if(!node.parentNode) continue; const milieu=a>0?node.splitText(a):node; if(b-a<milieu.nodeValue.length) milieu.splitText(b-a);
+    const mk=document.createElement("mark"); mk.className="fs-m"+(s.commentaire?" avec-note":""); mk.dataset.sid=s.id; mk.style.background=s.couleur+"66";
+    mk.title=(legende()[s.couleur]||"")+(s.commentaire?" — "+s.commentaire:""); milieu.parentNode.insertBefore(mk,milieu); mk.appendChild(milieu); } }
+function retirerMarques(racine){ racine.querySelectorAll("mark.fs-m").forEach(m=>{ const p=m.parentNode; while(m.firstChild) p.insertBefore(m.firstChild,m); p.removeChild(m); p.normalize(); }); }
+
+// ---------- La fiche ouverte ----------
+let K=null; // clé de l'article de la fiche ouverte (DOI, sinon fiche:<id>)
+function cleDeLaFiche(){ const fi=$("fiche"); const a=[...fi.querySelectorAll('a[href^="https://doi.org/"]')].map(a=>decodeURIComponent(a.getAttribute("href").slice(16)).toLowerCase().replace(/[.,;)]+$/,""))[0];
+  if(a) return a; const h=(fi.querySelector("h1")||{}).textContent||""; const f=(D.fiches||[]).find(f=>f.texte&&f.texte.startsWith("# "+h.trim().slice(0,60))); return f?"fiche:"+f.id:null; }
+function marquer(){ const fi=$("fiche"); if(!K) return; retirerMarques(fi); const A0=aplatir(fi); const poses=[];
+  const L=(entree(K).surlignages||[]).map(s=>({s,i:meilleure(A0,s)})).filter(x=>x.i>=0).sort((a,b)=>b.i-a.i); // de la fin vers le début
+  for(const {s} of L){ const A=aplatir(fi), i=meilleure(A,s); if(i<0) continue; envelopper(A,i,i+net(s.texte).length,s); poses.push(s.id); }
+  return poses; }
+function boite(k, avecListe){ const e=entree(k);
+  return `<div class="nl-box" data-k="${esc(k)}"><h3>🗒 Mes notes de lecture</h3>
+  <p class="aide">Pour toi seul : ce qui te frappe dans la fiche, et ce que tu veux contrôler en lisant ou relisant l'article. Enregistré dès que tu quittes la case${ZOT&&k.startsWith("10.")?", et recopié dans Zotero (note « Mes notes de lecture (perso) » de l'article)":""}.</p>
+  <label for="nl-m-${esc(k)}">💡 Ce qui me marque</label><textarea id="nl-m-${esc(k)}" data-nl="marque" placeholder="Une idée, un chiffre, un lien avec ma thèse…">${esc(e.marque||"")}</textarea>
+  <label for="nl-v-${esc(k)}">🔍 À vérifier en lisant</label><textarea id="nl-v-${esc(k)}" data-nl="verifier" placeholder="Ex. : relire la procédure p. 5 ; les arguments sont-ils équilibrés ? ; chercher l'annexe…">${esc(e.verifier||"")}</textarea>
+  ${avecListe?listeSurl(k):""}<div class="nl-etat">${esc(etat)}</div></div>`; }
+function listeSurl(k){ const L=entree(k).surlignages||[], leg=legende();
+  return `<div class="nl-surl"><label style="margin-top:0">🖍 Mes surlignages dans la fiche (${L.length})</label>${L.length?L.map(s=>`<div class="s" data-aller="${esc(s.id)}" title="Aller au passage"><i style="background:${s.couleur}" title="${esc(leg[s.couleur]||"")}"></i><div><div>« ${esc(s.texte.length>220?s.texte.slice(0,220)+"…":s.texte)} »</div>${s.commentaire?`<div class="c">✎ ${esc(s.commentaire)}</div>`:""}</div></div>`).join(""):'<div class="vide">Sélectionne un passage de la fiche, puis choisis une couleur. Clique sur un passage surligné pour y ajouter une note.</div>'}</div>`; }
+function majListe(){ const b=document.querySelector("#fiche .nl-box .nl-surl"); if(b&&K) b.outerHTML=listeSurl(K); }
+function installer(){ const fi=$("fiche"); K=cleDeLaFiche(); if(!K||fi.querySelector(".nl-box")) return;
+  const act=[...fi.children].filter(c=>c.classList.contains("actions")).pop(); const h=boite(K,true);
+  if(act) act.insertAdjacentHTML("beforebegin",h); else fi.insertAdjacentHTML("beforeend",h);
+  marquer(); const k=K; rafraichir(k).then(ch=>{ if(ch&&K===k) remettre(); }); }
+function remettre(){ const fi=$("fiche"), box=fi.querySelector(".nl-box"); if(!box||!K) return; const e=entree(K);
+  box.querySelectorAll("textarea[data-nl]").forEach(t=>{ if(document.activeElement!==t) t.value=e[t.dataset.nl]||""; }); marquer(); majListe(); }
+new MutationObserver(()=>{ const fi=$("fiche"); if(fi.children.length&&!fi.querySelector(".nl-box")) installer(); }).observe($("fiche"),{childList:true});
+
+// ---------- Surligner une sélection ----------
+const outils=$("fs-outils"), edit=$("fs-edit"); let derniereSel=null, couleurPref=localStorage.getItem("fs_couleur")||"#ffd400";
+function selDansFiche(){ const s=getSelection(); if(!s.rangeCount||s.isCollapsed) return null; const r=s.getRangeAt(0), fi=$("fiche");
+  if(!fi.contains(r.commonAncestorContainer)) return null; const n=r.commonAncestorContainer.nodeType===1?r.commonAncestorContainer:r.commonAncestorContainer.parentElement;
+  if(n.closest(".nl-box,.actions,textarea,input,button")) return null; const t=net(s.toString()); if(t.length<2||t.length>5000) return null; return {r,t}; }
+function cacherOutils(){ outils.classList.remove("vu"); }
+function cacherEdit(){ edit.style.display="none"; document.querySelectorAll("#fiche mark.choisi").forEach(m=>m.classList.remove("choisi")); }
+function placer(el,x,y){ el.style.left="0px"; el.style.top="0px"; const w=el.offsetWidth,h=el.offsetHeight; el.style.left=Math.max(8,Math.min(x,innerWidth-w-8))+"px"; el.style.top=Math.max(8,Math.min(y,innerHeight-h-8))+"px"; }
+document.addEventListener("mouseup",e=>{ if(e.button!==0||(e.target.closest&&e.target.closest("#fs-outils,#fs-edit"))) return; setTimeout(()=>{ const s=selDansFiche(); if(!s||!K){ cacherOutils(); return; }
+  derniereSel=s; const leg=legende(), rc=s.r.getBoundingClientRect();
+  outils.innerHTML=COUL.map(c=>`<button class="fs-c${c[0]===couleurPref?" on":""}" data-fc="${c[0]}" style="background:${c[0]}" title="${esc(c[1]+" : "+leg[c[0]])}" aria-label="${esc("Surligner en "+c[1].toLowerCase()+" ("+leg[c[0]]+")")}"></button>`).join("")+`<button class="fs-txt" data-fnote="1" title="Surligner et écrire une note">✎ Note</button>`;
+  outils.classList.add("vu"); placer(outils,rc.left,rc.top-outils.offsetHeight-10<8?rc.bottom+44:rc.top-outils.offsetHeight-10); },15); });
+outils.addEventListener("mousedown",e=>e.preventDefault());
+function creer(couleur){ const s=derniereSel; if(!s||!K) return null; const fi=$("fiche"); const A=aplatir(fi); const cible=s.t;
+  // position exacte de la sélection dans le texte aplati
+  let i0=-1; for(let j=0;j<A.map.length;j++){ const m=A.map[j]; if(!m.node) continue; let p=-1; try{ p=s.r.comparePoint(m.node,m.off); }catch(x){} if(p>=0){ i0=j; break; } }
+  const occ=occurrences(A.txt,cible); let i=occ.find(x=>x>=i0-1); if(i===undefined) i=occ[0]; if(i===undefined) return null;
+  const sl={id:"s"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),texte:cible,avant:A.txt.slice(Math.max(0,i-40),i),apres:A.txt.slice(i+cible.length,i+cible.length+40),couleur,commentaire:"",rang:occ.indexOf(i)};
+  const e=entree(K); e.surlignages=(e.surlignages||[]).concat(sl); getSelection().removeAllRanges(); cacherOutils(); marquer(); majListe(); sauver(K,true); return sl; }
+outils.addEventListener("click",e=>{ const c=e.target.closest("[data-fc]"); if(c){ couleurPref=c.dataset.fc; localStorage.setItem("fs_couleur",couleurPref); creer(couleurPref); toast("🖍 Surligné"+(ZOT&&K&&K.startsWith("10.")?" · recopié dans Zotero":"")); return; }
+  if(e.target.closest("[data-fnote]")){ const rc=derniereSel.r.getBoundingClientRect(); const sl=creer(couleurPref); if(sl) editer(sl.id,rc.left,rc.bottom+8,true); } });
+function editer(id,x,y,focus){ const e=entree(K), s=(e.surlignages||[]).find(s=>s.id===id); if(!s) return; const leg=legende();
+  document.querySelectorAll("#fiche mark.choisi").forEach(m=>m.classList.remove("choisi")); document.querySelectorAll(`#fiche mark[data-sid="${id}"]`).forEach(m=>m.classList.add("choisi"));
+  edit.innerHTML=`<div class="cs">${COUL.map(c=>`<button class="fs-c${c[0]===s.couleur?" on":""}" data-ec="${c[0]}" style="background:${c[0]}" title="${esc(c[1]+" : "+leg[c[0]])}" aria-label="${esc(c[1])}"></button>`).join("")}</div>
+   <div class="cit">« ${esc(s.texte.length>200?s.texte.slice(0,200)+"…":s.texte)} »</div>
+   <textarea id="fs-com" placeholder="Ma note sur ce passage…">${esc(s.commentaire||"")}</textarea>
+   <div class="pied"><button data-esuppr="1">🗑 Retirer le surlignage</button><button data-eferme="1">✓ Fermer</button></div>`;
+  edit.dataset.sid=id; edit.style.display="block"; placer(edit,x,y); if(focus) $("fs-com").focus(); }
+edit.addEventListener("input",e=>{ if(e.target.id!=="fs-com") return; const s=(entree(K).surlignages||[]).find(s=>s.id===edit.dataset.sid); if(!s) return; s.commentaire=e.target.value; sauver(K); });
+edit.addEventListener("change",e=>{ if(e.target.id==="fs-com") { marquer(); majListe(); document.querySelectorAll(`#fiche mark[data-sid="${edit.dataset.sid}"]`).forEach(m=>m.classList.add("choisi")); } });
+edit.addEventListener("click",e=>{ const s=(entree(K).surlignages||[]).find(s=>s.id===edit.dataset.sid); if(!s) return;
+  const c=e.target.closest("[data-ec]"); if(c){ s.couleur=c.dataset.ec; edit.querySelectorAll("[data-ec]").forEach(b=>b.classList.toggle("on",b===c)); marquer(); majListe(); document.querySelectorAll(`#fiche mark[data-sid="${s.id}"]`).forEach(m=>m.classList.add("choisi")); sauver(K,true); return; }
+  if(e.target.closest("[data-esuppr]")){ const en=entree(K); en.surlignages=en.surlignages.filter(x=>x!==s); cacherEdit(); marquer(); majListe(); sauver(K,true); toast("Surlignage retiré"); return; }
+  if(e.target.closest("[data-eferme]")){ marquer(); majListe(); cacherEdit(); } });
+document.addEventListener("click",e=>{ const m=e.target.closest("#fiche mark.fs-m"); if(m&&getSelection().isCollapsed){ e.stopPropagation(); editer(m.dataset.sid,e.clientX-20,e.clientY+16); return; }
+  const al=e.target.closest("#fiche [data-aller]"); if(al){ const m2=document.querySelector(`#fiche mark[data-sid="${al.dataset.aller}"]`); if(m2){ m2.scrollIntoView({behavior:"smooth",block:"center"}); m2.classList.add("choisi"); setTimeout(()=>m2.classList.remove("choisi"),1600); } else toast("Passage introuvable dans la fiche (elle a peut-être changé)"); return; }
+  if(!e.target.closest("#fs-edit")&&edit.style.display==="block"){ marquer(); majListe(); cacherEdit(); } },true);
+document.addEventListener("mousedown",e=>{ if(!e.target.closest("#fs-outils")) cacherOutils(); });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ if(edit.style.display==="block"){ e.stopPropagation(); marquer(); majListe(); cacherEdit(); } cacherOutils(); } },true);
+$("fermer").addEventListener("click",()=>{ cacherEdit(); cacherOutils(); });
+
+// ---------- Les deux cases (dans la fiche et dans la fenêtre « Notes de lecture ») ----------
+document.addEventListener("input",e=>{ const t=e.target.closest(".nl-box textarea[data-nl]"); if(!t) return; const k=t.closest(".nl-box").dataset.k; entree(k)[t.dataset.nl]=t.value; sauver(k); }); // enregistré pendant la frappe (après une courte pause)
+document.addEventListener("change",e=>{ const t=e.target.closest(".nl-box textarea[data-nl]"); if(!t) return; const k=t.closest(".nl-box").dataset.k; entree(k)[t.dataset.nl]=t.value; sauver(k,true); },true);
+document.addEventListener("focusout",e=>{ const t=e.target.closest&&e.target.closest(".nl-box textarea[data-nl]"); if(!t) return; const k=t.closest(".nl-box").dataset.k; const en=entree(k);
+  if((en[t.dataset.nl]||"")!==t.value){ en[t.dataset.nl]=t.value; sauver(k,true); } });
+addEventListener("beforeunload",()=>{ document.querySelectorAll(".nl-box textarea[data-nl]").forEach(t=>{ const k=t.closest(".nl-box").dataset.k; entree(k)[t.dataset.nl]=t.value; }); garderLocal();
+  if(SERVEUR) for(const k in tempos){ try{ fetch("/api/notes_lecture",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json"},body:JSON.stringify({doi:k,entree:N[k]})}); }catch(x){} } });
+
+// Bouton « 💡 Notes de lecture » sur les cartes (articles avec ou sans fiche)
+function ouvrirFenetre(k){ $("nl-boite").innerHTML=`<div class="haut"><div style="font-size:13px;color:var(--doux)">${esc(titreDe(k))}</div><button id="nl-ferme">✓ Fermer</button></div>${boite(k,(entree(k).surlignages||[]).length>0)}`;
+  $("nl-fond").classList.add("ouvert"); const t=$("nl-boite").querySelector("textarea"); if(t) t.focus();
+  rafraichir(k).then(ch=>{ if(!ch) return; $("nl-boite").querySelectorAll("textarea[data-nl]").forEach(t=>{ if(document.activeElement!==t) t.value=entree(k)[t.dataset.nl]||""; }); }); }
+function fermerFenetre(){ const b=$("nl-boite"); b.querySelectorAll("textarea[data-nl]").forEach(t=>{ const k=t.closest(".nl-box").dataset.k, en=entree(k); if((en[t.dataset.nl]||"")!==t.value||tempos[k]){ en[t.dataset.nl]=t.value; sauver(k,true); } });
+  $("nl-fond").classList.remove("ouvert"); }
+document.addEventListener("click",e=>{ const b=e.target.closest("[data-nlk]"); if(b){ e.preventDefault(); e.stopPropagation(); ouvrirFenetre(b.dataset.nlk); return; }
+  if(e.target.id==="nl-ferme"||e.target.id==="nl-fond") fermerFenetre();
+  const al=e.target.closest("#nl-boite [data-aller]"); if(al){ toast("Ouvre la fiche pour voir le passage surligné"); } },true);
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&$("nl-fond").classList.contains("ouvert")){ e.stopPropagation(); fermerFenetre(); } },true);
+function majBoutons(){ document.querySelectorAll("[data-nlk]").forEach(b=>{ const e=N[b.dataset.nlk]; const n=e?((e.surlignages||[]).length):0; b.textContent=aContenu(e)?`💡 Notes de lecture ✓${n?" · 🖍 "+n:""}`:"💡 Notes de lecture"; }); }
+const obs=new MutationObserver(()=>{ document.querySelectorAll(".actions").forEach(act=>{ if(act.querySelector("[data-nlk]")||act.closest("#fiche,#lecteur,#nl-boite")) return;
+  const doi=[...act.querySelectorAll('a[href^="https://doi.org/"]')].map(a=>decodeURIComponent(a.getAttribute("href").slice(16)).toLowerCase())[0];
+  if(doi){ act.insertAdjacentHTML("beforeend",`<button data-nlk="${esc(doi)}" title="Ce qui me marque, ce que je dois vérifier${ZOT?" (relié à Zotero)":""}">💡 Notes de lecture</button>`); majBoutons(); } }); });
+obs.observe(document.body,{childList:true,subtree:true});
+toutCharger();
+})();
+</script>
 <script>
 (()=>{ // en-tête compact au défilement
   let compact=false;

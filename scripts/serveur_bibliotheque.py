@@ -54,6 +54,11 @@ try:  # surlignages et notes de la liseuse, reliés à Zotero (scripts/annotatio
     import annotations_liseuse as ANNOT
 except Exception:
     ANNOT = None
+try:
+    import notes_lecture as NL  # « Mes notes de lecture » et surlignages des fiches, reliés à Zotero
+except Exception:
+    NL = None
+NL_DERNIERE = [0.0]
 
 def autorise(chemin: pathlib.Path) -> bool:
     try:
@@ -126,6 +131,21 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
                 return self.send_error(400)
             threading.Thread(target=ANNOT.renvoyer_en_attente, daemon=True).start()
             return self._json(200, json.dumps(ANNOT.pour_la_page(rel), ensure_ascii=False))
+        if self.path.split("?")[0] == "/api/notes_lecture":
+            dernier[0] = time.time()
+            if not NL:
+                return self.send_error(503)
+            doi = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("doi", [""])[0].lower()
+            if doi:  # à l'ouverture d'une fiche : on relit d'abord la note de Zotero
+                try:
+                    NL.synchroniser([doi])
+                except Exception:
+                    pass
+                return self._json(200, json.dumps(NL.tout().get(doi) or {}, ensure_ascii=False))
+            if time.time() - NL_DERNIERE[0] > 120:
+                NL_DERNIERE[0] = time.time()
+                threading.Thread(target=lambda: NL.synchroniser(), daemon=True).start()
+            return self._json(200, json.dumps(NL.tout(), ensure_ascii=False))
         if self.path.split("?")[0] == "/api/ajout":
             dernier[0] = time.time()
             if not AJOUT:
@@ -143,7 +163,8 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         dernier[0] = time.time()
-        if self.path not in ("/api/lectures", "/api/veille", "/api/veille_config", "/api/annotations", "/api/notes", "/api/ajout") \
+        if self.path not in ("/api/lectures", "/api/veille", "/api/veille_config", "/api/annotations", "/api/notes", "/api/ajout",
+                             "/api/notes_lecture") \
                 or not self._origine_ok() or not self._hote_ok():
             return self.send_error(403)
         if self.path == "/api/veille":
@@ -152,6 +173,8 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
             return self._veille_config()
         if self.path == "/api/ajout":
             return self._ajout()
+        if self.path == "/api/notes_lecture":
+            return self._notes_lecture()
         if self.path in ("/api/annotations", "/api/notes"):
             return self._annotations()
         try:
@@ -215,6 +238,21 @@ class Gestionnaire(http.server.SimpleHTTPRequestHandler):
         except (KeyError, ValueError, AssertionError, json.JSONDecodeError, TypeError):
             return self.send_error(400)
         return self._json(200, json.dumps(res, ensure_ascii=False))
+
+    def _notes_lecture(self):
+        """« Mes notes de lecture » d'un article ({doi, entree}) : enregistrées, puis recopiées dans Zotero."""
+        if not NL:
+            return self.send_error(503)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            assert 0 < n < 2_000_000
+            d = json.loads(self.rfile.read(n).decode("utf-8"))
+            assert isinstance(d.get("entree"), dict)
+            doi, e = NL.enregistrer(str(d["doi"]), d["entree"])
+        except (KeyError, ValueError, AssertionError, json.JSONDecodeError, TypeError):
+            return self.send_error(400)
+        threading.Thread(target=lambda: NL.synchroniser([doi]), daemon=True).start()
+        return self._json(200, json.dumps({"ok": True, "entree": e}, ensure_ascii=False))
 
     def _ajout(self):
         """Ajout d'un article : {action: chercher, q} | {action: pdf, pdf (base64)} | {action: ajouter, notice, pdf?}."""

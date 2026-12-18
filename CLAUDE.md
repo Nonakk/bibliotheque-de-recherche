@@ -15,7 +15,7 @@ simplement, une question à la fois. Il n'a pas besoin de savoir coder : fais le
 - **Les PDF viennent de sources légales** ; ne jamais contourner un accès payant ou une connexion.
 - **Zotero (si relié)** : ne jamais supprimer définitivement, ne jamais toucher aux documents ajoutés avant
   `date_installation`, toujours un essai à blanc (`--test` ou sans `--appliquer`) avant d'écrire.
-- **Ne jamais poser à la place du chercheur** les marqueurs « Lu » et « Wishlist », ni écrire dans ses « Mes 3 lignes ».
+- **Ne jamais poser à la place du chercheur** les marqueurs « Lu » et « Wishlist », ni écrire dans ses « Mes 3 lignes », ses « Mes notes de lecture » ou ses surlignages de fiche.
 - Les fichiers de données (`data/*.json`) sont écrits de façon sûre (fichier temporaire puis remplacement).
 
 ## Logique de classement (dans cet ordre)
@@ -154,6 +154,16 @@ simplement, une question à la fois. Il n'a pas besoin de savoir coder : fais le
     pièce jointe qui est le même fichier PDF ; annotations faites sur une autre version du PDF replacées d'après leur
     texte (affichage seulement). Sans Zotero, tout reste dans `data/annotations_liseuse.json`. Les cartes montrent
     « 🗒 Mes notes (n) · 🖍 n ». Ne jamais créer ni modifier d'annotation ou de note à la place du chercheur.
+  - les surlignages des fiches et « Mes notes de lecture » (`scripts/notes_lecture.py`, route `/api/notes_lecture`) :
+    dans le tiroir d'une fiche, sélectionner un passage → 8 couleurs (mêmes sens que la liseuse) ou « ✎ Note » ; clic sur
+    un passage surligné → couleur, note, retirer. En bas de chaque fiche, et par le bouton « 💡 Notes de lecture » des
+    cartes (articles avec ou sans fiche) : « 💡 Ce qui me marque » et « 🔍 À vérifier en lisant », enregistrés pendant la
+    frappe. Données : `data/notes_lecture.json` (clé = DOI ; `fiche:<id>` sans DOI), état `data/notes_lecture_etat.json`.
+    Avec Zotero relié : une note enfant « Mes notes de lecture (perso) » sur l'article (surlignages en couleur, note
+    « ✎ » dessous), synchronisée dans les deux sens (la bibliothèque l'emporte si les deux ont changé ; note supprimée
+    dans Zotero → recréée seulement au prochain changement). Les mots « Référence APA », « Pourquoi le lire »,
+    « Version de la fiche » y sont écrits avec une espace insécable pour que `zotero_api.py` ne la prenne jamais pour
+    une note de l'agent. Sans Zotero, tout reste dans la bibliothèque.
 - Interface : le système de design commun est à la fin du gabarit (`<style id="systeme">`), avec la fonction `toast()`.
   Pour toute nouvelle vue :
   - réutiliser les variables et les classes existantes ;
